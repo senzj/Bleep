@@ -267,15 +267,6 @@
     }
 }
 
-/* The phone/tablet layout uses the activity drawer instead of the old
-   stacked announcement + notification panels, so there is only one surface. */
-@media (max-width: 1023.98px) {
-    #left-panel,
-    #right-panel {
-        display: none !important;
-    }
-}
-
 /* ── Media viewing controls ─────────────────────────────────────────────── */
 
 /* ── Media extension tooltip ────────────────────────────────────────────── */

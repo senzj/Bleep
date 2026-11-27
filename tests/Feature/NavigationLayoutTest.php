@@ -5,18 +5,19 @@ use App\Models\User;
 use App\Models\UserPreferences;
 use App\Services\System\SystemSettings;
 
-it('renders the compact navbar hook and the notifications shortcut for signed-in users', function () {
+it('renders the compact navbar hook and keeps notifications in the nav for signed-in users', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)
         ->get('/')
         ->assertSuccessful()
         ->assertSee('id="app-navbar"', false)
-        ->assertDontSee('id="left-panel"', false)
-        ->assertDontSee('aria-controls="left-panel-content"', false)
-        ->assertSee('id="right-panel"', false)
+        ->assertSee('id="center-panel"', false)
+        ->assertDontSee('id="right-panel"', false)
+        ->assertDontSee('id="side-panels"', false)
+        ->assertDontSee('aria-controls="right-panel-content"', false)
         ->assertSee('data-notifications-link', false)
-        ->assertDontSee('aria-controls="right-panel-content"', false);
+        ->assertSee('nav-notification-unread-badge', false);
 });
 
 it('shows the admin announcement to guests without side panels', function () {
@@ -172,7 +173,7 @@ it('keeps the only mobile menu button in place for the vertical layout', functio
         ->and($body)->not->toContain('compact-nav__fab')
         ->and($body)->toContain('w-58')
         ->and($body)->toContain('xl:pr-58')
-        ->and($body)->toContain('xl:col-start-3')
+        ->and($body)->toContain('xl:col-start-2')
         ->and($body)->not->toContain('lg:col-start-4');
 });
 
@@ -184,7 +185,17 @@ it('keeps the three-column grid for the horizontal layout', function () {
     expect($body)->toContain('lg:grid-cols-12')
         ->and($body)->not->toContain('xl:pr-58')
         ->and($body)->toContain('lg:col-span-6 lg:col-start-4 lg:row-start-1')
-        ->and($body)->toContain('lg:col-span-3 lg:col-start-10 lg:row-start-1');
+        ->and($body)->toContain('lg:col-span-3 lg:col-start-1 lg:row-start-1');
+});
+
+it('puts the signed-in announcement beside the feed instead of above it', function () {
+    $user = User::factory()->create();
+
+    $body = $this->actingAs($user)->get('/')->assertSuccessful()->getContent();
+
+    expect(substr_count($body, 'data-announcement="admin"'))->toBe(1)
+        ->and($body)->toContain('id="left-panel"')
+        ->and($body)->not->toContain('id="right-panel"');
 });
 
 it('centers the guest feed without side columns', function () {

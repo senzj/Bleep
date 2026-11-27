@@ -125,12 +125,16 @@
             @include('components.include.navbar')
 
             {{-- Desktop: sit the announcement in the empty left column instead of
-                 stretching it across the whole viewport above the feed. --}}
-            <div class="px-2 sm:px-4 lg:grid lg:grid-cols-12 lg:gap-3 lg:px-6">
-                <div class="lg:col-span-3 lg:col-start-1">
-                    <x-announcement.banner flush />
+                 stretching it across the whole viewport above the feed. Home
+                 renders its own copy inside the feed grid so the banner shares
+                 the first row with the feed. --}}
+            @unless (request()->routeIs('home') && Auth::check())
+                <div class="px-2 sm:px-4 lg:grid lg:grid-cols-12 lg:gap-3 lg:px-6">
+                    <div class="lg:col-span-3 lg:col-start-1">
+                        <x-announcement.banner flush />
+                    </div>
                 </div>
-            </div>
+            @endunless
 
             <main class="flex-1 w-full min-h-0 {{ $fullHeight ? 'p-0' : 'px-2 py-4 sm:px-4 lg:px-6' }}">
                 {{ $slot }}
