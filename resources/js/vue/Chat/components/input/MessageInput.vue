@@ -5,6 +5,10 @@ import TextAreaInput from './TextAreaInput.vue';
 import VoiceRecorder from './VoiceRecorder.vue';
 import { useMessageStore } from '../../store/useMessageStore';
 import LucideIcons from '../../../LucideIcons.vue';
+import { readMediaDuration } from '../../../../media/duration';
+import { filesFromDrop } from '../../../../media/drag-drop';
+
+const CHAT_MEDIA_ACCEPT = 'image/*,video/*,audio/*,.pdf';
 
 const store = useMessageStore();
 
@@ -68,6 +72,11 @@ const submitText = async () => {
 						uploadProgress.value = overall;
 					},
 				);
+
+				const duration = await readMediaDuration(item.file);
+				if (duration) {
+					uploaded.media_duration = duration;
+				}
 
 				uploadedItems.push(uploaded);
 			}
@@ -171,6 +180,51 @@ const onMediaSelected = async (filesPayload) => {
 	pendingMediaItems.value = kept;
 };
 
+// ── Drag and drop ─────────────────────────────────────────────────────────
+const dragActive = ref(false);
+let dragDepth = 0;
+
+const isFileDrag = (event) => Array.from(event?.dataTransfer?.types || []).includes('Files');
+
+const onDragEnter = (event) => {
+	if (!isFileDrag(event) || !store.state.activeConversationId) return;
+
+	event.preventDefault();
+	dragDepth += 1;
+	dragActive.value = true;
+};
+
+const onDragOver = (event) => {
+	if (!isFileDrag(event) || !store.state.activeConversationId) return;
+
+	event.preventDefault();
+	if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+	dragActive.value = true;
+};
+
+const onDragLeave = (event) => {
+	if (!isFileDrag(event)) return;
+
+	dragDepth = Math.max(0, dragDepth - 1);
+	if (dragDepth === 0) dragActive.value = false;
+};
+
+const onDrop = async (event) => {
+	if (!isFileDrag(event)) return;
+
+	event.preventDefault();
+	dragDepth = 0;
+	dragActive.value = false;
+
+	const files = filesFromDrop(event, CHAT_MEDIA_ACCEPT);
+	if (!files.length) return;
+
+	await onMediaSelected(files.map((file) => ({
+		file,
+		mediaKind: file.type.startsWith('audio/') ? 'audio' : 'media',
+	})));
+};
+
 const onVoiceRecorded = async (blob, durationSeconds) => {
 	if (!blob || !store.state.activeConversationId) return;
 
@@ -197,7 +251,22 @@ const toggleInputMode = () => {
 </script>
 
 <template>
-	<div class="border-base-300 bg-base-100 border-t p-3">
+	<div
+		class="relative border-base-300 bg-base-100 border-t p-3"
+		@dragenter="onDragEnter"
+		@dragover="onDragOver"
+		@dragleave="onDragLeave"
+		@drop="onDrop"
+	>
+		<!-- Drop hint, shown only while a file is dragged over the composer -->
+		<div
+			v-if="dragActive"
+			class="pointer-events-none absolute inset-1 z-30 flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-primary bg-base-100/90 text-primary"
+		>
+			<LucideIcons name="upload-cloud" class="h-6 w-6" />
+			<span class="text-xs font-semibold">Drop to attach media</span>
+		</div>
+
 		<!-- Reply preview bar -->
 		<div v-if="store.state.replyToMessage" class="mb-2 flex items-center gap-2 rounded-lg border-l-3 border-primary bg-base-200 px-3 py-2">
 			<div class="min-w-0 flex-1">

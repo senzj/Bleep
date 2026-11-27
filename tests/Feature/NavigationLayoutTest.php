@@ -5,7 +5,7 @@ use App\Models\User;
 use App\Models\UserPreferences;
 use App\Services\System\SystemSettings;
 
-it('renders the compact navbar hook and the notifications panel for signed-in users', function () {
+it('renders the compact navbar hook and the notifications shortcut for signed-in users', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)
@@ -15,7 +15,8 @@ it('renders the compact navbar hook and the notifications panel for signed-in us
         ->assertDontSee('id="left-panel"', false)
         ->assertDontSee('aria-controls="left-panel-content"', false)
         ->assertSee('id="right-panel"', false)
-        ->assertSee('aria-controls="right-panel-content"', false);
+        ->assertSee('data-notifications-link', false)
+        ->assertDontSee('aria-controls="right-panel-content"', false);
 });
 
 it('shows the admin announcement to guests without side panels', function () {
@@ -203,7 +204,8 @@ it('shows the admin announcement to guests and removes it when disabled', functi
     $this->get('/')
         ->assertSuccessful()
         ->assertSee('Chat is offline while we move hosts.')
-        ->assertSee('data-announcement="admin"', false);
+        ->assertSee('data-announcement="admin"', false)
+        ->assertSee('lg:col-span-3 lg:col-start-1', false);
 
     SystemSettings::update(['announcement_enabled' => false]);
 
@@ -229,21 +231,31 @@ it('shows the admin announcement on signed-in pages too', function () {
         ->assertSee('alert-info', false);
 });
 
-it('gives chat the whole viewport without app-level mobile navigation', function () {
+it('gives chat the whole viewport and keeps a menu button on the chat list', function () {
     $user = User::factory()->create();
 
-    foreach ([route('messages'), route('chat.conversation', 1)] as $url) {
-        $body = $this->actingAs($user)
-            ->get($url)
-            ->assertSuccessful()
-            ->getContent();
+    $list = $this->actingAs($user)
+        ->get(route('messages'))
+        ->assertSuccessful()
+        ->getContent();
 
-        expect($body)->toContain('data-chat-page="1"')
-            ->and($body)->toContain('data-home-url="'.route('home').'"')
-            ->and($body)->not->toContain('id="mobile-menu-btn"')
-            ->and($body)->not->toContain('id="mobile-nav-strip"')
-            ->and($body)->not->toContain('id="hor-mobile-drawer"');
-    }
+    expect($list)->toContain('data-chat-page="1"')
+        ->and($list)->toContain('data-chat-view="nav"')
+        ->and($list)->toContain('data-home-url="'.route('home').'"')
+        ->and($list)->toContain('id="mobile-menu-btn"')
+        ->and($list)->toContain('id="hor-mobile-drawer"')
+        ->and($list)->not->toContain('id="mobile-nav-strip"');
+
+    $conversation = $this->actingAs($user)
+        ->get(route('chat.conversation', 1))
+        ->assertSuccessful()
+        ->getContent();
+
+    expect($conversation)->toContain('data-chat-page="1"')
+        ->and($conversation)->toContain('data-chat-view="chat"')
+        // The header's back button replaces the FAB; CSS hides it in a chat.
+        ->and($conversation)->toContain('id="mobile-menu-btn"')
+        ->and($conversation)->not->toContain('id="mobile-nav-strip"');
 });
 
 it('sizes the chat main container without clipping it', function () {
@@ -256,6 +268,37 @@ it('sizes the chat main container without clipping it', function () {
 
     expect($body)->toContain('<main class="flex-1 w-full min-h-0 p-0">')
         ->and($body)->not->toContain('overflow-hidden p-0');
+});
+
+it('keeps announcements off the chat surface', function () {
+    SystemSettings::update([
+        'announcement_enabled' => true,
+        'announcement_message' => 'Hosting notice for every page.',
+    ]);
+
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get(route('messages'))
+        ->assertSuccessful()
+        ->assertDontSee('Hosting notice for every page.')
+        ->assertDontSee('data-announcement="admin"', false);
+
+    $this->get('/')
+        ->assertSuccessful()
+        ->assertSee('Hosting notice for every page.');
+});
+
+it('hides the chat navigation when the server has no realtime transport', function () {
+    config(['features.chat' => true, 'broadcasting.default' => 'null']);
+
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get('/')
+        ->assertSuccessful()
+        ->assertDontSee('data-nav-chat-badge', false)
+        ->assertDontSee('href="'.route('messages').'"', false);
 });
 
 it('moves notifications into the mobile slide-over menu', function () {

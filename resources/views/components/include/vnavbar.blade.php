@@ -11,9 +11,35 @@
         {{-- <x-notifications.bell /> --}}
     </div>
 
-    {{-- Navigation Links --}}
+    {{-- Navigations --}}
     <nav class="flex flex-col p-2 space-y-1 flex-1 overflow-y-auto">
+        {{-- Navigation links --}}
         <x-include.navlinks />
+
+        {{-- Notifications --}}
+        @php
+            $sidebarUnreadCount = once(fn () => app(\App\Services\Notifications\NotificationService::class)->unreadCount(Auth::user()));
+            $sidebarSound = Auth::user()->preferences?->recieve_notification_sound
+                ?? \App\Models\UserPreferences::defaults()['recieve_notification_sound'];
+        @endphp
+        <a
+            href="{{ route('notifications.index') }}"
+            class="nav-link flex items-center gap-3 px-3 py-2 rounded-sm {{ request()->routeIs('notifications.*') ? 'bg-primary text-primary-content' : '' }}"
+            data-notifications-link
+            data-user-id="{{ Auth::id() }}"
+            data-unread-count="{{ $sidebarUnreadCount }}"
+            data-count-url="{{ route('notifications.unread-count') }}"
+            data-sound-url="{{ $sidebarSound }}"
+            aria-current="{{ request()->routeIs('notifications.*') ? 'page' : 'false' }}"
+        >
+            <span class="relative shrink-0">
+                <i data-lucide="bell" class="h-5 w-5"></i>
+                <span
+                    class="nav-notification-unread-badge absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-[10px] font-bold text-white leading-none{{ $sidebarUnreadCount > 0 ? '' : ' hidden' }}"
+                >{{ $sidebarUnreadCount > 0 ? ($sidebarUnreadCount > 99 ? '99+' : $sidebarUnreadCount) : '' }}</span>
+            </span>
+            <span class="sidebar-text">Notifications</span>
+        </a>
     </nav>
 
     {{-- User profile --}}
@@ -23,13 +49,7 @@
 
 </aside>
 
-{{-- Mobile Nav --}}
 {{-- Phones/tablets get the single bottom-right menu button from the mobile
-     nav component; no floating activity bell is needed because notifications
-     now live inside the slide-over menu. --}}
-
-@auth
-    <x-notifications.activity />
-@endauth
+     nav component; notifications are a page link inside that menu. --}}
 
 <x-include.mobilenav />

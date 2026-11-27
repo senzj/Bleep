@@ -76,6 +76,7 @@
           data-nav-fab-position="{{ $navFabPosition }}"
           data-nav-mobile-mode="{{ $navMobileMode }}"
           data-chat-page="{{ request()->routeIs('messages', 'chat.conversation') ? '1' : '0' }}"
+          data-chat-view="{{ request()->routeIs('messages') ? 'nav' : (request()->routeIs('chat.conversation') ? 'chat' : '') }}"
           data-show-nsfw="{{ $showNsfw ? '1' : '0' }}"
           data-blur-nsfw="{{ $blurNsfw ? '1' : '0' }}"
           data-autoplay-videos="{{ $autoplayVideos ? '1' : '0' }}"
@@ -86,6 +87,8 @@
           data-remember-media-position="{{ $rememberMediaPosition ? '1' : '0' }}">
 
         <x-loading.loading-curtain />
+
+        <x-notifications.config />
 
         {{-- toast --}}
         @if (session('success'))
@@ -121,7 +124,13 @@
             {{-- Horizontal nav layout: traditional stacked layout --}}
             @include('components.include.navbar')
 
-            <x-announcement.banner />
+            {{-- Desktop: sit the announcement in the empty left column instead of
+                 stretching it across the whole viewport above the feed. --}}
+            <div class="px-2 sm:px-4 lg:grid lg:grid-cols-12 lg:gap-3 lg:px-6">
+                <div class="lg:col-span-3 lg:col-start-1">
+                    <x-announcement.banner flush />
+                </div>
+            </div>
 
             <main class="flex-1 w-full min-h-0 {{ $fullHeight ? 'p-0' : 'px-2 py-4 sm:px-4 lg:px-6' }}">
                 {{ $slot }}

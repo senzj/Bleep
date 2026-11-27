@@ -371,6 +371,81 @@
     }
 }
 
+/* ── Role badge + tooltip ───────────────────────────────────────────────── */
+/* Role badges are an icon + colour pill. The name and explanation live in a
+   tooltip that is positioned in viewport coordinates by role-tooltip.js, so it
+   stays readable near screen edges and inside narrow cards. */
+.role-badge {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9999px;
+    line-height: 1;
+    cursor: help;
+    outline: none;
+    vertical-align: middle;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.role-badge:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.verified-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.role-tooltip {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 90;
+    display: block;
+    width: max-content;
+    max-width: min(17rem, calc(100vw - 1.25rem));
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 120ms ease;
+}
+
+.role-tooltip.is-open {
+    visibility: visible;
+    opacity: 1;
+}
+
+.role-tooltip-title {
+    display: block;
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-base-content);
+    opacity: 0.6;
+}
+
+.role-tooltip-body {
+    display: block;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0.01em;
+    text-align: left;
+    white-space: normal;
+    color: var(--color-base-content);
+    opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .role-tooltip {
+        transition: none;
+    }
+}
+
 .bleep-media-controls {
     display: flex;
     align-items: center;
@@ -432,8 +507,31 @@
     background: rgb(255 255 255 / 0.18);
 }
 
+/* The volume popover sits on the themed surface (bg-base-100), so its buttons
+   must use the theme's text colour. Without this they inherit the white chrome
+   colour and the speaker icon disappears on light themes. */
+.bleep-video-controls [data-video-volume-panel] .btn {
+    color: hsl(var(--bc));
+}
+
+.bleep-video-controls [data-video-volume-panel] .btn:hover {
+    background: hsl(var(--b2));
+}
+
 .bleep-video-controls input[type="range"] {
     accent-color: hsl(var(--p));
+    height: 2.25rem;
+    min-height: 2.25rem;
+    background: transparent;
+    touch-action: pan-y;
+}
+
+/* Shared highlight for any panel that accepts dropped media. */
+.file-drop-active {
+    outline: 2px dashed hsl(var(--p));
+    outline-offset: -0.35rem;
+    background-color: hsl(var(--p) / 0.06);
+    border-radius: inherit;
 }
 
 /* Inside the full-screen viewer the bar belongs to the video only, never to
@@ -842,16 +940,18 @@ video:-webkit-full-screen {
     opacity: 0.6;
 }
 .bleep-video-menu__speeds {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.25rem;
     padding: 0 0.3rem 0.3rem;
 }
+.bleep-video-menu__speeds.hidden {
+    display: none;
+}
 .bleep-video-menu__speed {
-    flex: 1 1 2.4rem;
-    padding: 0.25rem 0;
+    padding: 0.45rem 0;
     border-radius: 0.4rem;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     background: rgb(255 255 255 / 0.08);
 }
 .bleep-video-menu__speed:hover {
@@ -861,6 +961,20 @@ video:-webkit-full-screen {
     background: hsl(var(--p));
     color: hsl(var(--pc));
     font-weight: 600;
+}
+.bleep-video-menu__value {
+    margin-left: auto;
+    font-size: 0.7rem;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.75;
+}
+.bleep-video-menu__chevron {
+    margin-left: 0.15rem;
+    opacity: 0.6;
+    transition: transform 140ms ease;
+}
+[data-video-speed-toggle][aria-expanded="true"] .bleep-video-menu__chevron {
+    transform: rotate(180deg);
 }
 .bleep-video-menu__divider {
     height: 1px;
@@ -1118,24 +1232,13 @@ body.nav-compact .feed-tabs {
 
 
 .bleep-video-menu {
-    max-height: 12rem;
+    max-height: min(16rem, 62vh);
     overflow-y: auto;
     overscroll-behavior: contain;
 }
 
 
-/* Compact the settings rows so the whole menu fits in a 16rem-tall video. */.bleep-video-menu__label {
-    padding: 0.1rem 0.5rem;
-    font-size: 0.62rem;
-}
-.bleep-video-menu__speeds {
-    gap: 0.2rem;
-    padding: 0 0.3rem 0.2rem;
-}
-.bleep-video-menu__speed {
-    padding: 0.2rem 0;
-    font-size: 0.68rem;
-}
+/* Compact the settings rows so the whole menu fits in a 16rem-tall video. */
 .bleep-video-menu__divider {
     margin: 0.2rem 0.4rem;
 }
@@ -1191,6 +1294,21 @@ body[data-chat-page='1'] {
     overscroll-behavior: none;
 }
 
+@media (max-width: 1023.98px) {
+    /* Chat owns the whole phone viewport. The app bar only repeats the chat's
+       own header and costs a full row of message space. */
+    body[data-chat-page='1'] #app-navbar,
+    body[data-chat-page='1'] .compact-nav {
+        display: none;
+    }
+
+    /* The menu button belongs to the chat list. Inside a conversation the
+       header's back arrow is the way out, so the FAB stays hidden. */
+    body[data-chat-page='1'][data-chat-view='chat'] #mobile-menu-btn {
+        display: none;
+    }
+}
+
 /* Social share buttons scroll horizontally; the arrows do the work, so the
    native scrollbar stays out of the way. */
 .share-platform-track {
@@ -1207,6 +1325,24 @@ body[data-chat-page='1'] {
    composer keep the theme surface. */
 .chat-surface {
     background-color: var(--color-base-200);
+}
+
+/* daisyUI lets a bubble grow to 90% of the transcript. Long messages then
+   read as full-width strips, especially on phones, so cap them well short of
+   the column while keeping normal messages content-sized. */
+.chat .chat-bubble {
+    max-width: min(20rem, 75%);
+}
+
+/* Own messages have no sender avatar, but daisyUI still reserves a 2.5rem
+   avatar column on the right. Dropping it lets our bubbles sit flush against
+   the transcript edge instead of floating short of it. */
+.chat-end {
+    grid-template-columns: 1fr;
+}
+
+.chat-end .chat-image {
+    display: none;
 }
 
 .chat-surface[data-chat-bg='dots'] {

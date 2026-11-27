@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Message from './layout/Message.vue';
 import Nav from './layout/Nav.vue';
 import CreateGroupChat from './components/modals/CreateGroupChat.vue';
@@ -7,9 +7,18 @@ import ChatSettings from './components/settings/ChatSettings.vue';
 import { useMessageStore } from './store/useMessageStore';
 
 const store = useMessageStore();
-const mobileView = ref('nav');
+
+// The server already knows whether the URL points at a conversation, so the
+// mobile pane starts on the right side instead of flashing the list first.
+const initialView = document.body.dataset.chatView === 'chat' ? 'chat' : 'nav';
+const mobileView = ref(initialView);
 const showCreateGroup = ref(false);
 const settingsOpen = ref(false);
+
+watch(mobileView, (view) => {
+    // Blade keeps the menu FAB out of a conversation; the list keeps it.
+    document.body.dataset.chatView = view;
+}, { immediate: true });
 
 const gridClass = computed(() => {
     if (settingsOpen.value) {
@@ -37,16 +46,6 @@ const goBackToNav = () => {
     window.history.replaceState({}, '', '/chat');
 };
 
-// Trigger icon rendering after a slight delay to ensure DOM is ready
-const triggerIconRender = () => {
-    if (window.lucide && window.lucide.replace) {
-        // Use nextTick via setTimeout to ensure DOM is updated
-        setTimeout(() => {
-            window.lucide.replace();
-        }, 0);
-    }
-};
-
 const onPopState = () => {
     handleUrlNavigation(true);
 };
@@ -67,9 +66,6 @@ onMounted(async () => {
 
     // Listen for browser back/forward navigation
     window.addEventListener('popstate', onPopState);
-
-    // Render icons after initial mount
-    triggerIconRender();
 });
 
 onBeforeUnmount(() => {

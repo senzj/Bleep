@@ -1,4 +1,6 @@
 // Toggle UI helpers (defined once, used below)
+import { readMediaDurations } from '../../media/duration';
+import { attachDropZone, assignFilesToInput } from '../../media/drag-drop';
 
 /**
  * Apply on/off classes + aria state to an icon button.
@@ -495,6 +497,11 @@ document.addEventListener('DOMContentLoaded', () => {
         window.MediaUploadManager?.trackFiles(chunkedSelectedFiles(), 'bleep');
     });
 
+    // Dropping files anywhere on the composer feeds the same picker pipeline.
+    attachDropZone(form, (files) => {
+        assignFilesToInput(mediaPicker, files);
+    }, { accept: mediaPicker?.accept || '' });
+
     // A page reload restores persisted uploads; put their files back into the
     // composer so the user can finish the post without reselecting anything.
     window.addEventListener('media-upload:restored', (event) => {
@@ -768,6 +775,13 @@ document.addEventListener('DOMContentLoaded', () => {
         syncFileInput();
         const formData = new FormData(form);
 
+        // Durations are measured client-side so audio/video players know the
+        // length without waiting for the media to be opened first.
+        const directDurations = await readMediaDurations(directFiles);
+        directDurations.forEach((seconds, index) => {
+            if (seconds) formData.append(`media_durations[${index}]`, seconds);
+        });
+
         startUploadUI(hasFiles);
 
         let uploadIds = [];
@@ -790,6 +804,11 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             uploadIds.forEach((id) => formData.append('upload_ids[]', id));
+
+            const uploadDurations = await readMediaDurations(chunkedFiles);
+            uploadDurations.forEach((seconds, index) => {
+                if (seconds) formData.append(`upload_durations[${index}]`, seconds);
+            });
 
             if (directFiles.length === 0) {
                 updateProgress(99, 'Sending post...');

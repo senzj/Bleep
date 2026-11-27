@@ -58,34 +58,9 @@
             ? 'order-1 grid items-start content-start self-start gap-7 md:grid-cols-2 lg:order-0 lg:col-start-2 lg:row-start-1 lg:grid-cols-1 xl:col-start-3 xl:-mr-58 xl:max-w-sm'
             : 'contents' }}" id="side-panels">
 
-            {{-- Quick notifications --}}
-            <div class="{{ $vertical ? 'order-1' : 'order-2 lg:order-3 lg:col-span-3 lg:col-start-10 lg:row-start-1' }}" id="right-panel" x-data="{ open: window.matchMedia('(min-width: 1024px)').matches }">
-                {{-- Mobile: stacked above the feed, collapsed by default --}}
-                <button type="button"
-                        class="flex w-full items-center justify-between gap-2 rounded-lg border border-base-200 bg-base-100 px-3 py-2 text-sm font-semibold shadow-sm lg:hidden"
-                        @click="open = !open"
-                        :aria-expanded="open"
-                        aria-controls="right-panel-content">
-                    <span class="flex items-center gap-2">
-                        <span class="relative inline-flex" aria-hidden="true">
-                            <i data-lucide="bell" class="w-4 h-4"></i>
-                            <span
-                                data-quick-notification-badge
-                                data-count="0"
-                                class="absolute -top-1.5 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-[10px] font-bold leading-none text-white hidden"
-                            ></span>
-                        </span>
-                        Notifications
-                    </span>
-                    <span class="transition-transform duration-200" :class="open ? 'rotate-180' : ''">
-                        <i data-lucide="chevron-down" class="w-4 h-4"></i>
-                    </span>
-                </button>
-
-                <div id="right-panel-content" x-show="open" x-transition.opacity.duration.200ms x-cloak class="mt-1 lg:mt-0">
-                    {{-- Quick Few Notifications --}}
-                    <x-notifications.quick />
-                </div>
+            {{-- Notifications shortcut — the inbox itself lives on its own page. --}}
+            <div class="{{ $vertical ? 'order-1' : 'order-2 lg:order-3 lg:col-span-3 lg:col-start-10 lg:row-start-1' }}" id="right-panel">
+                <x-notifications.shortcut />
             </div>
         </div>
         @endauth

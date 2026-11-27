@@ -91,6 +91,21 @@
                     </div>
                     <p class="text-sm text-base-content/70">Where the floating menu button sits on phones and tablets. The slide-over opens from the same side.</p>
                 </div>
+
+                {{-- Audio player style --}}
+                <div class="form-control flex flex-col justify-center border border-base-200 p-3 rounded-lg">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="label-text">Audio player design</span>
+                        <select id="audio-player-style-select" class="pref-select select select-bordered select-sm" data-pref="audio_player_style">
+                            <option value="default" {{ $preferences->audio_player_style === 'default' ? 'selected' : '' }}>Classic card</option>
+                            <option value="player" {{ $preferences->audio_player_style === 'player' ? 'selected' : '' }}>Slim player</option>
+                            <option value="compact" {{ $preferences->audio_player_style === 'compact' ? 'selected' : '' }}>Pill</option>
+                            <option value="wave" {{ $preferences->audio_player_style === 'wave' ? 'selected' : '' }}>Waveform card</option>
+                            <option value="retro" {{ $preferences->audio_player_style === 'retro' ? 'selected' : '' }}>Retro</option>
+                        </select>
+                    </div>
+                    <p class="text-sm text-base-content/70">Pick the look of every audio player. Playback controls stay the same; changes take effect after page reload.</p>
+                </div>
             </div>
 
             {{-- Content Preferences --}}

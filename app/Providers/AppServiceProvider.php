@@ -148,9 +148,18 @@ class AppServiceProvider extends ServiceProvider
         // Account security notices ride on the auth events so every sign-in
         // path is covered, including the remembered-device middleware.
         Event::listen(Login::class, function (Login $event): void {
-            if ($event->user instanceof User) {
-                app(AccountSecurityAlerts::class)->signedIn($event->user, request());
+            if (! $event->user instanceof User) {
+                return;
             }
+
+            // Re-authenticating from the "remember me" cookie happens during
+            // ordinary GET page loads, so it must not land in the bell as a new
+            // sign-in. Only a submitted credentials form (POST) counts.
+            if (! request()->isMethod('POST')) {
+                return;
+            }
+
+            app(AccountSecurityAlerts::class)->signedIn($event->user, request());
         });
 
         Event::listen(Logout::class, function (Logout $event): void {

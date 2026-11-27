@@ -46,7 +46,7 @@ export default defineConfig({
                 'resources/js/bleep/users/follow.js',
                 'resources/js/bleep/users/profile-lazyload.js',
                 'resources/js/bleep/users/profile.js',
-                'resources/js/notifications/mark-read.js',
+                'resources/js/notifications/page.js',
                 'resources/js/post/lazyload.js',
                 'resources/js/profile/profile-crop.js',
                 'resources/js/settings/device.js',

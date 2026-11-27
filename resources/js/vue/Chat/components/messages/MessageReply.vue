@@ -71,7 +71,10 @@ const isReplyToMine = computed(() => {
                     <img
                         v-if="(item.media_type || '').startsWith('image/')"
                         :src="mediaSrc(item)"
-                        class="h-12 w-12 rounded object-cover"
+                        alt=""
+                        draggable="false"
+                        loading="lazy"
+                        class="pointer-events-none h-12 w-12 shrink-0 select-none rounded object-cover"
                     />
                     <div
                         v-else-if="(item.media_type || '').startsWith('video/')"

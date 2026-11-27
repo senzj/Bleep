@@ -208,23 +208,14 @@
 
                                             {{-- badges and tags --}}
                                             <div class="flex gap-1 items-center">
-                                                {{-- Role Tag beside name --}}
-                                                @if ($bleep->user->role === 'admin')
-                                                    <i data-lucide="sparkles" class="w-4 h-4 text-teal-500" aria-label="Admin"></i>
-                                                @elseif ($bleep->user->role === 'moderator')
-                                                    <i data-lucide="sparkles" class="w-4 h-4 text-amber-500" aria-label="Moderator"></i>
-                                                @endif
+                                                {{-- Role + verified badges (replaced live after an edit) --}}
+                                                <x-bleep-badges :bleep="$bleep" size="sm" />
 
                                                 {{-- You Tag --}}
                                                 @if ($bleep->user->id === Auth::id() && !Route::Is('post'))
                                                     <span class="px-1.5 py-0.5 text-[8px] font-extrabold rounded bg-green-500/20 text-green-500 border border-green-600/20">
                                                         YOU
                                                     </span>
-                                                @endif
-
-                                                {{-- Verified --}}
-                                                @if ($bleep->user->is_verified)
-                                                    <i data-lucide="badge-check" class="w-4 h-4 text-blue-500" aria-label="This user is verified, and legit. Trust me frfr."></i>
                                                 @endif
                                             </div>
                                         </div>

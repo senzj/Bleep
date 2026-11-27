@@ -9,10 +9,15 @@ import './ui/sidebar';
 import './ui/nav-badges';
 import './ui/back-button';
 import './ui/mobile-drawer';
-import './notifications/activity-drawer';
+import './ui/role-tooltip';
+import { initNotificationBadges } from './notifications/badge';
 import './media/upload-manager';
 import './media/upload-tray';
 import './media/media-error-recovery';
+import { installMediaDownloads } from './media/download';
+
+initNotificationBadges();
+installMediaDownloads();
 
 // vue js
 import { createApp } from 'vue';

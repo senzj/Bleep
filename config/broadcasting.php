@@ -1,5 +1,23 @@
 <?php
 
+/*
+|--------------------------------------------------------------------------
+| Reverb server endpoint
+|--------------------------------------------------------------------------
+|
+| REVERB_HOST is the address the browser uses to open the WebSocket, so it
+| may legitimately be 0.0.0.0 (listen on every interface). The PHP process
+| cannot connect to a wildcard address, so wildcard values resolve to
+| loopback for the server-to-server broadcaster connection.
+|
+*/
+
+$reverbClientHost = env('REVERB_HOST', '127.0.0.1');
+
+$reverbConnectHost = in_array($reverbClientHost, ['0.0.0.0', '', '::', '[::]'], true)
+    ? '127.0.0.1'
+    : $reverbClientHost;
+
 return [
 
     /*
@@ -36,10 +54,10 @@ return [
             'secret' => env('REVERB_APP_SECRET'),
             'app_id' => env('REVERB_APP_ID'),
             'options' => [
-                'host' => env('REVERB_HOST'),
-                'port' => env('REVERB_PORT', 443),
-                'scheme' => env('REVERB_SCHEME', 'https'),
-                'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
+                'host' => $reverbConnectHost,
+                'port' => env('REVERB_PORT', 8080),
+                'scheme' => env('REVERB_SCHEME', 'http'),
+                'useTLS' => env('REVERB_SCHEME', 'http') === 'https',
             ],
             'client_options' => [
                 // Guzzle client options: https://docs.guzzlephp.org/en/stable/request-options.html

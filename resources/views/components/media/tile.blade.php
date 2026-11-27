@@ -30,7 +30,7 @@
 
     {{-- Fills the tile while the media downloads/decodes, so the post never
          shows a thin or broken media box on first paint. --}}
-    <div class="media-skeleton skeleton absolute inset-0 z-[1] h-full w-full rounded-none pointer-events-none motion-reduce:animate-none" aria-hidden="true"></div>
+    <div class="media-skeleton skeleton absolute inset-0 z-1 h-full w-full rounded-none pointer-events-none motion-reduce:animate-none" aria-hidden="true"></div>
 
     @if($media->type === 'image')
         <img class="{{ $nsfwClass }} {{ $objectClass }}"

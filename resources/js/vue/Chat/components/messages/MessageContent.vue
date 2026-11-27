@@ -22,7 +22,7 @@ const displayBody = computed(() => Boolean(props.message.body) && !props.message
 
     <!-- Normal message content -->
     <template v-else>
-        <p v-if="displayBody" class="text-md wrap-break-word">{{ message.body }}</p>
+        <p v-if="displayBody" class="text-sm wrap-break-word">{{ message.body }}</p>
         <MessageMedia :message="message" filter="voice" />
     </template>
 </template>

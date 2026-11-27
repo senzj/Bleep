@@ -13,6 +13,7 @@ const showSpeedMenu = ref(false);
 const volume = ref(100);
 const lastVolume = ref(100);
 const isMuted = ref(false);
+const downloadsEnabled = ref(document.body?.dataset?.mediaDownloads === '1');
 
 const volumeIcon = computed(() => {
 	if (volume.value === 0) return 'volume-x';
@@ -87,13 +88,23 @@ const handleOutsideClick = () => {
 	showSpeedMenu.value = false;
 };
 
+const onPreferenceUpdated = (event) => {
+	if (event.detail?.key !== 'media_downloads') return;
+
+	downloadsEnabled.value = document.body.dataset.mediaDownloads === '1'
+		|| event.detail.value === true
+		|| event.detail.value === '1';
+};
+
 onMounted(() => {
 	initPlayers();
 	document.addEventListener('click', handleOutsideClick);
+	window.addEventListener('preference:updated', onPreferenceUpdated);
 });
 
 onUnmounted(() => {
 	document.removeEventListener('click', handleOutsideClick);
+	window.removeEventListener('preference:updated', onPreferenceUpdated);
 });
 
 watch(() => props.src, () => {
@@ -154,7 +165,7 @@ watch(() => props.src, () => {
 					</div>
 
 					<!-- Download -->
-					<a :href="src" :download="fileName"
+					<a v-if="downloadsEnabled" :href="src" :download="fileName" data-media-download
 						class="btn btn-ghost btn-xs btn-circle hidden sm:flex"
 						title="Download" @click.stop>
 						<LucideIcons name="download" :size="14" />

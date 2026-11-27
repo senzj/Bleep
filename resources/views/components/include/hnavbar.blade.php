@@ -15,9 +15,8 @@
 
     {{-- RIGHT: notifications + profile --}}
     <div class="navbar-end nav-group nav-group--actions gap-1 shrink-0">
-        {{-- Desktop bell. On phones/tablets notifications live in the mobile
-             slide-over menu, so the bell dropdown is not duplicated. --}}
-        <div class="hidden lg:block">
+        {{-- Notifications --}}
+        <div class="nav-notifications hidden lg:flex items-center">
             <x-notifications.bell />
         </div>
 
@@ -30,10 +29,6 @@
 </nav>
 
 <x-include.compactnav />
-
-@auth
-    <x-notifications.activity />
-@endauth
 
 {{-- Mobile Nav --}}
 <x-include.mobilenav />

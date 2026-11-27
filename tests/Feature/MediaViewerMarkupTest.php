@@ -32,7 +32,12 @@ it('carries video state between the feed player and the viewer', function () {
 });
 
 it('fullscreens the video itself and lends it native controls', function () {
-    $source = file_get_contents(resource_path('js/bleep/posts/media/video.js'));
+    // The player was split into modules; the entry file wires them together.
+    $source = collect([
+        'js/bleep/posts/media/video.js',
+        'js/bleep/posts/media/video/controls/index.js',
+        'js/bleep/posts/media/video/controls/fullscreen.js',
+    ])->map(fn (string $path) => file_get_contents(resource_path($path)))->implode("\n");
 
     expect($source)->toContain('video.requestFullscreen')
         ->toContain("video.dataset.customControls === '1'");

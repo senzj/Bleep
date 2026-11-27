@@ -2,6 +2,7 @@
 
 namespace App\Services\System;
 
+use App\Services\Chat\ChatAvailability;
 use App\Services\GeoIpService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -30,6 +31,7 @@ class SystemStatus
             $this->storageGroup(),
             $this->queueGroup(),
             $this->broadcastingGroup(),
+            $this->chatGroup(),
             $this->geoIpGroup(),
             $this->healthCheckGroup(),
             $this->uploadsGroup(),
@@ -344,6 +346,36 @@ class SystemStatus
             $this->item('Mailer', (string) config('mail.default')),
             $this->item('From address', (string) config('mail.from.address')),
             $this->item('From name', (string) config('mail.from.name')),
+        ]);
+    }
+
+    /**
+     * @return array{title: string, icon: string, items: array<int, array{label: string, value: string, status: string, note: string|null}>}
+     */
+    private function chatGroup(): array
+    {
+        $visible = ChatAvailability::enabled();
+        $realtime = ChatAvailability::realtimeSupported();
+        $featureOn = (bool) config('features.chat', true);
+
+        return $this->group('Chat', 'message-square', [
+            $this->item(
+                'Navigation tab',
+                $visible ? 'Visible' : 'Hidden',
+                $visible ? 'ok' : 'warning',
+                ChatAvailability::reason(),
+            ),
+            $this->item(
+                'Feature switch',
+                $featureOn ? 'Enabled' : 'Disabled',
+                $featureOn ? 'ok' : 'info',
+            ),
+            $this->item(
+                'Realtime transport',
+                $realtime ? 'Reverb' : 'Not available',
+                $realtime ? 'ok' : 'error',
+                $realtime ? null : 'Set BROADCAST_CONNECTION=reverb and REVERB_APP_KEY to enable chat.',
+            ),
         ]);
     }
 

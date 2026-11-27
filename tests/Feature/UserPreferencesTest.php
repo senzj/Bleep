@@ -99,6 +99,58 @@ it('defaults media downloads to off', function () {
     expect($user->getPreferences()->media_downloads)->toBeFalse();
 });
 
+it('applies the saved audio player design to audio attachments', function () {
+    $user = User::factory()->create();
+    $bleep = Bleep::factory()->create(['user_id' => $user->id, 'message' => 'Track']);
+    BleepMedia::create([
+        'bleep_id' => $bleep->id,
+        'path' => 'bleep/'.$bleep->id.'/track.mp3',
+        'type' => 'audio',
+        'original_name' => 'track.mp3',
+        'mime_type' => 'audio/mpeg',
+        'size' => 1024,
+    ]);
+
+    expect($user->getPreferences()->audio_player_style)->toBe('default');
+
+    $this->actingAs($user)
+        ->get(route('post', ['id' => $bleep->id]))
+        ->assertOk()
+        ->assertSee('data-audio-variant="default"', false);
+
+    $this->actingAs($user)
+        ->postJson('/api/preferences/update', [
+            'key' => 'audio_player_style',
+            'value' => 'wave',
+        ])
+        ->assertOk()
+        ->assertJsonPath('value', 'wave');
+
+    expect($user->preferences()->first()->audio_player_style)->toBe('wave');
+
+    $this->actingAs($user->fresh())
+        ->get(route('post', ['id' => $bleep->id]))
+        ->assertOk()
+        ->assertSee('data-audio-variant="wave"', false);
+});
+
+it('rejects an unknown audio player design', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->postJson('/api/preferences/update', [
+            'key' => 'audio_player_style',
+            'value' => 'hologram',
+        ])
+        ->assertUnprocessable()
+        ->assertJson([
+            'success' => false,
+            'error' => 'Invalid audio player style',
+        ]);
+
+    expect($user->preferences()->first())->toBeNull();
+});
+
 it('remembers manual video pauses by default', function () {
     $user = User::factory()->create();
 

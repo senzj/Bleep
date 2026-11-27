@@ -77,8 +77,8 @@ class PreferencesManager {
                 this.showToast(true, 'Preference saved!');
 
                 // Special handling for preferences that require page reload
-                if (key === 'nav_layout' || key === 'nav_mobile_mode') {
-                    this.showToast(true, 'Navigation updated! Please wait while the page reloads...');
+                if (key === 'nav_layout' || key === 'nav_mobile_mode' || key === 'audio_player_style') {
+                    this.showToast(true, 'Saved! Reloading the page to apply the change...');
                     setTimeout(() => window.location.reload(), 1500);
                     return;
                 }

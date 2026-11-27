@@ -85,13 +85,14 @@
                         />
                     </div>
                 @else
-                    <div class="relative overflow-hidden">
+                    <div class="relative h-full min-h-0 overflow-hidden">
                         <x-media.tile
                             :media="$media"
                             :index="$index"
                             :isNsfw="$isNsfw"
                             object-class="h-full w-full object-cover"
                             video-class="h-full w-full object-cover"
+                            class="h-full w-full"
                         />
 
                         @if ($index === 3 && $count > 4)

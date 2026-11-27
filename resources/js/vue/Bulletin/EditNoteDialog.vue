@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { PAPER_COLORS, PAPER_TEXTURES, inkForColor } from './boardLayout';
+import { filesFromDrop } from '../../media/drag-drop';
 
 const props = defineProps({
     note: { type: Object, required: true },
@@ -124,29 +125,25 @@ const clearNewMedia = () => {
     }
 };
 
-const onMediaChange = (event) => {
-    const file = event.target.files?.[0] ?? null;
-
+const applyMediaFile = (file) => {
     mediaError.value = '';
     clearNewMedia();
     removeMedia.value = false;
 
     if (!file) {
-        return;
+        return false;
     }
 
     if (!MEDIA_TYPES.includes(file.type)) {
         mediaError.value = 'Attach an image, GIF, video, or audio file.';
-        event.target.value = '';
 
-        return;
+        return false;
     }
 
     if (file.size > MAX_MEDIA_BYTES) {
         mediaError.value = 'Attachments must be 50MB or smaller.';
-        event.target.value = '';
 
-        return;
+        return false;
     }
 
     mediaFile.value = file;
@@ -158,6 +155,60 @@ const onMediaChange = (event) => {
         : file.type.startsWith('video/')
           ? 'video'
           : 'audio';
+
+    return true;
+};
+
+const onMediaChange = (event) => {
+    if (!applyMediaFile(event.target.files?.[0] ?? null)) {
+        event.target.value = '';
+    }
+};
+
+// ── Drag and drop ─────────────────────────────────────────────────────────
+const dragActive = ref(false);
+let dragDepth = 0;
+
+const isFileDrag = (event) => Array.from(event?.dataTransfer?.types || []).includes('Files');
+
+const onDragEnter = (event) => {
+    if (!isFileDrag(event) || submitting.value) return;
+
+    event.preventDefault();
+    dragDepth += 1;
+    dragActive.value = true;
+};
+
+const onDragOver = (event) => {
+    if (!isFileDrag(event) || submitting.value) return;
+
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    dragActive.value = true;
+};
+
+const onDragLeave = (event) => {
+    if (!isFileDrag(event)) return;
+
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dragActive.value = false;
+};
+
+const onDrop = (event) => {
+    if (!isFileDrag(event)) return;
+
+    event.preventDefault();
+    dragDepth = 0;
+    dragActive.value = false;
+
+    const [file] = filesFromDrop(event, MEDIA_ACCEPT);
+    if (!file) return;
+
+    if (mediaInput.value) {
+        mediaInput.value.value = '';
+    }
+
+    applyMediaFile(file);
 };
 
 const removeCurrentMedia = () => {
@@ -343,7 +394,21 @@ onBeforeUnmount(() => {
                 Notes can only be edited for a short time after they are pinned.
             </p>
 
-            <form class="mt-3 flex flex-col gap-2" @submit.prevent="submit">
+            <form
+                class="relative mt-3 flex flex-col gap-2"
+                @submit.prevent="submit"
+                @dragenter="onDragEnter"
+                @dragover="onDragOver"
+                @dragleave="onDragLeave"
+                @drop="onDrop"
+            >
+                <!-- Drop hint, shown only while a file is dragged over the form -->
+                <div
+                    v-if="dragActive"
+                    class="pointer-events-none absolute inset-1 z-30 flex flex-col items-center justify-center gap-1 rounded-box border-2 border-dashed border-primary bg-base-100/90 text-primary"
+                >
+                    <span class="text-xs font-semibold">Drop to replace media</span>
+                </div>
                 <label for="bulletin-edit-content" class="sr-only">Note</label>
                 <textarea
                     id="bulletin-edit-content"

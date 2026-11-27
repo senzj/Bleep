@@ -12,6 +12,7 @@
         <a id="media-modal-download"
            href="#"
            download
+           data-media-download
            class="btn btn-circle btn-ghost btn-sm text-white hover:bg-white/10 hidden"
            title="Download media"
            aria-label="Download media">

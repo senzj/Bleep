@@ -151,6 +151,20 @@ class ChatMessageFormatter
             ])
             ->values();
 
+        // Mirrors seen_by so the receipt UI can group delivered participants the
+        // same way it groups readers.
+        $deliveredTo = $message->deliveries
+            ->where('user_id', '!=', $message->sender_id)
+            ->whereNotNull('delivered_at')
+            ->map(fn ($delivery) => [
+                'id' => $delivery->user_id,
+                'username' => $delivery->user?->username,
+                'dname' => $delivery->user?->dname,
+                'delivered_at' => optional($delivery->delivered_at)?->toIso8601String(),
+                'profile_picture_url' => $delivery->user?->profile_picture_url,
+            ])
+            ->values();
+
         return [
             'id' => $message->id,
             'conversation_id' => $message->conversation_id,
@@ -186,6 +200,7 @@ class ChatMessageFormatter
             'delivery_count' => $deliveryCount,
             'read_count' => $readCount,
             'seen_by' => $seenBy,
+            'delivered_to' => $deliveredTo,
             'created_at' => optional($message->created_at)?->toIso8601String(),
             'updated_at' => optional($message->updated_at)?->toIso8601String(),
             'reply_to_id' => $message->reply_to_id,

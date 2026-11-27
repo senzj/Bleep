@@ -314,6 +314,15 @@ function initAudioPlayers(container = document) {
 
         audioEl.addEventListener('seeked', updateProgressUI);
 
+        wrapper.querySelectorAll('[data-audio-skip]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                if (!canSeek()) return; // audio isn't loaded until the first play
+                const delta = Number(btn.dataset.audioSkip) || 0;
+                audioEl.currentTime = Math.min(Math.max(audioEl.currentTime + delta, 0), audioEl.duration);
+                updateProgressUI();
+            });
+        });
+
         // ── Play / Pause ───────────────────────────────────────────────────────
         btnPlay.addEventListener('click', () => {
             let loadedSource = false;

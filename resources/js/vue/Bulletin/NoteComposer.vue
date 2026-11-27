@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Shuffle } from 'lucide-vue-next';
 import { PAPER_COLORS, PAPER_TEXTURES, inkForColor } from './boardLayout';
+import { filesFromDrop } from '../../media/drag-drop';
 
 const props = defineProps({
     identity: { type: String, default: '' },
@@ -90,6 +91,9 @@ const submitting = ref(false);
 const errors = ref({});
 const formError = ref('');
 const mediaError = ref('');
+const mediaInput = ref(null);
+const dragActive = ref(false);
+let dragDepth = 0;
 const justPinned = ref(false);
 const changesLeft = ref(props.nameChangesLeft);
 const cooldownSeconds = ref(props.nameCooldown);
@@ -253,29 +257,25 @@ const clearMedia = () => {
     }
 };
 
-const onMediaChange = (event) => {
-    const file = event.target.files?.[0] ?? null;
-
+const applyMediaFile = (file) => {
     mediaError.value = '';
     releasePreview();
     mediaFile.value = null;
 
     if (!file) {
-        return;
+        return false;
     }
 
     if (!MEDIA_TYPES.includes(file.type)) {
         mediaError.value = 'Attach an image, GIF, video, or audio file.';
-        event.target.value = '';
 
-        return;
+        return false;
     }
 
     if (file.size > MAX_MEDIA_BYTES) {
         mediaError.value = 'Attachments must be 50MB or smaller.';
-        event.target.value = '';
 
-        return;
+        return false;
     }
 
     mediaFile.value = file;
@@ -291,6 +291,58 @@ const onMediaChange = (event) => {
             .getElementById('bulletin-media-preview')
             ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
+
+    return true;
+};
+
+const onMediaChange = (event) => {
+    if (!applyMediaFile(event.target.files?.[0] ?? null)) {
+        event.target.value = '';
+    }
+};
+
+// ── Drag and drop ─────────────────────────────────────────────────────────
+const isFileDrag = (event) => Array.from(event?.dataTransfer?.types || []).includes('Files');
+
+const onDragEnter = (event) => {
+    if (!isFileDrag(event) || submitting.value) return;
+
+    event.preventDefault();
+    dragDepth += 1;
+    dragActive.value = true;
+};
+
+const onDragOver = (event) => {
+    if (!isFileDrag(event) || submitting.value) return;
+
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    dragActive.value = true;
+};
+
+const onDragLeave = (event) => {
+    if (!isFileDrag(event)) return;
+
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dragActive.value = false;
+};
+
+const onDrop = (event) => {
+    if (!isFileDrag(event)) return;
+
+    event.preventDefault();
+    dragDepth = 0;
+    dragActive.value = false;
+
+    const [file] = filesFromDrop(event, MEDIA_ACCEPT);
+    if (!file) return;
+
+    if (mediaInput.value) {
+        mediaInput.value.value = '';
+    }
+
+    applyMediaFile(file);
+    showExtras.value = true;
 };
 
 const reset = () => {
@@ -422,7 +474,7 @@ onBeforeUnmount(() => {
 
         <form
             ref="formElement"
-                class="bulletin-paper bulletin-composer-form flex w-full min-w-0 max-w-full flex-col gap-2 overflow-x-hidden overflow-y-auto text-base"
+                class="bulletin-paper bulletin-composer-form relative flex w-full min-w-0 max-w-full flex-col gap-2 overflow-x-hidden overflow-y-auto text-base"
                 :class="[
                     `bulletin-paper--${paperTexture}`,
                     variant === 'modal'
@@ -432,7 +484,18 @@ onBeforeUnmount(() => {
                 aria-label="Leave an anonymous note"
                 novalidate
                 @submit.prevent="submit"
+                @dragenter="onDragEnter"
+                @dragover="onDragOver"
+                @dragleave="onDragLeave"
+                @drop="onDrop"
             >
+            <!-- Drop hint, shown only while a file is dragged over the composer -->
+            <div
+                v-if="dragActive"
+                class="pointer-events-none absolute inset-1 z-30 flex flex-col items-center justify-center gap-1 rounded-box border-2 border-dashed border-primary bg-base-100/90 text-primary"
+            >
+                <span class="text-xs font-semibold">Drop to attach media</span>
+            </div>
 
             <div class="flex min-w-0 items-start justify-between gap-3">
                 <div class="min-w-0">
@@ -696,6 +759,7 @@ onBeforeUnmount(() => {
                 <div class="mt-2 flex min-w-0 flex-col gap-2">
                     <input
                         id="bulletin-media"
+                        ref="mediaInput"
                         type="file"
                         class="file-input file-input-bordered w-full min-w-0 max-w-full bg-base-100"
                         name="media"

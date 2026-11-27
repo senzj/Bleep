@@ -4,7 +4,6 @@ namespace App\Policies;
 
 use App\Models\Bleep;
 use App\Models\User;
-use App\Services\ContentWindowService;
 
 class BleepPolicy
 {
@@ -34,11 +33,14 @@ class BleepPolicy
 
     /**
      * Determine whether the user can update the model.
+     *
+     * Authors can always edit their own bleeps. The time window is still
+     * enforced for comments and chat messages, where edits would otherwise
+     * rewrite a conversation other people already read.
      */
     public function update(User $user, Bleep $bleep): bool
     {
-        return $bleep->user()->is($user)
-            && ContentWindowService::canEdit($bleep->created_at);
+        return $bleep->user()->is($user);
     }
 
     /**
@@ -46,8 +48,7 @@ class BleepPolicy
      */
     public function delete(User $user, Bleep $bleep): bool
     {
-        return $bleep->user()->is($user)
-            && ContentWindowService::canDelete($bleep->created_at);
+        return $bleep->user()->is($user);
     }
 
     /**

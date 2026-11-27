@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -87,6 +88,10 @@ class BleepController extends Controller
             'media.*' => 'file|max:'.$maxFileKb.'|'.config('media.mimes_rule'),
             'upload_ids' => 'nullable|array|max:9',
             'upload_ids.*' => 'string|max:64',
+            'media_durations' => 'nullable|array|max:9',
+            'media_durations.*' => 'nullable|numeric|min:0|max:86400',
+            'upload_durations' => 'nullable|array|max:9',
+            'upload_durations.*' => 'nullable|numeric|min:0|max:86400',
         ], [
             'message.required_without_all' => 'Write something or attach media.',
             'media.required_without_all' => 'Attach media or write a message.',
@@ -110,7 +115,7 @@ class BleepController extends Controller
             'is_nsfw' => $request->boolean('is_nsfw'),
         ]);
 
-        foreach ($files as $file) {
+        foreach ($files as $index => $file) {
             if (! $file->isValid()) {
                 continue;
             }
@@ -122,10 +127,11 @@ class BleepController extends Controller
                 'mime_type' => $media['mime'],
                 'original_name' => $file->getClientOriginalName(),
                 'size' => $file->getSize(),
+                'duration_seconds' => $this->durationSeconds($request->input("media_durations.{$index}")),
             ]);
         }
 
-        $this->claimUploads($bleep, $uploads);
+        $this->claimUploads($bleep, $uploads, $request->input('upload_durations', []));
 
         if ($request->ajax() || $request->wantsJson()) {
             $bleep->load(['user.preferences', 'media']);
@@ -203,6 +209,10 @@ class BleepController extends Controller
             'media.*' => 'file|max:'.$maxFileKb.'|'.config('media.mimes_rule'),
             'upload_ids' => 'nullable|array|max:9',
             'upload_ids.*' => 'string|max:64',
+            'media_durations' => 'nullable|array|max:9',
+            'media_durations.*' => 'nullable|numeric|min:0|max:86400',
+            'upload_durations' => 'nullable|array|max:9',
+            'upload_durations.*' => 'nullable|numeric|min:0|max:86400',
             'remove_media_ids' => 'nullable|array',
             'remove_media_ids.*' => 'nullable|integer',  // integers only, nulls filtered in JS
         ], [
@@ -253,7 +263,7 @@ class BleepController extends Controller
 
             $this->assertBleepMediaRules($newTypes, $existingTypes);
 
-            foreach ($files as $file) {
+            foreach ($files as $index => $file) {
                 if (! $file->isValid()) {
                     continue;
                 }
@@ -265,10 +275,11 @@ class BleepController extends Controller
                     'mime_type' => $media['mime'],
                     'original_name' => $file->getClientOriginalName(),
                     'size' => $file->getSize(),
+                    'duration_seconds' => $this->durationSeconds($request->input("media_durations.{$index}")),
                 ]);
             }
 
-            $this->claimUploads($bleep, $uploads);
+            $this->claimUploads($bleep, $uploads, $request->input('upload_durations', []));
         }
 
         $bleep->update([
@@ -289,6 +300,7 @@ class BleepController extends Controller
                         'is_anonymous' => (bool) $bleep->is_anonymous,
                         'is_nsfw' => (bool) $bleep->is_nsfw,
                         'updated_at_iso' => optional($bleep->updated_at)->toIso8601String(),
+                        'badges_html' => $this->badgesHtml($bleep),
                         'media' => $bleep->media->map(fn ($m) => [
                             'id' => $m->id,
                             'type' => $m->type,
@@ -420,10 +432,11 @@ class BleepController extends Controller
      * Move completed uploads into the bleep's media directory.
      *
      * @param  Collection<int, MediaUpload>  $uploads
+     * @param  array<int, mixed>  $durations
      */
-    private function claimUploads(Bleep $bleep, Collection $uploads): void
+    private function claimUploads(Bleep $bleep, Collection $uploads, array $durations = []): void
     {
-        foreach ($uploads as $upload) {
+        foreach ($uploads as $index => $upload) {
             $media = MediaUploadService::saveBleepMediaFromUpload($upload, $bleep->id);
 
             $bleep->media()->create([
@@ -432,11 +445,26 @@ class BleepController extends Controller
                 'mime_type' => $media['mime'],
                 'original_name' => $media['original_name'],
                 'size' => $media['size'],
+                'duration_seconds' => $this->durationSeconds($durations[$index] ?? null),
             ]);
 
             MediaUploadService::deleteUploadTemp($upload);
             $upload->delete();
         }
+    }
+
+    /**
+     * Normalise a client-measured media length to whole seconds.
+     */
+    private function durationSeconds(mixed $value): ?int
+    {
+        if (! is_numeric($value)) {
+            return null;
+        }
+
+        $seconds = (int) round((float) $value);
+
+        return $seconds > 0 ? min($seconds, 86400) : null;
     }
 
     /**
@@ -521,6 +549,19 @@ class BleepController extends Controller
         return $kilobytes >= 1024 * 1024
             ? rtrim(rtrim(number_format($kilobytes / (1024 * 1024), 1), '0'), '.').' GB'
             : round($kilobytes / 1024).' MB';
+    }
+
+    /**
+     * Render the role / verified badge fragment so the edit flow can replace
+     * the server-rendered badges with exactly the same markup.
+     */
+    private function badgesHtml(Bleep $bleep): string
+    {
+        if ($bleep->is_anonymous || $bleep->user === null) {
+            return '';
+        }
+
+        return Blade::render('<x-bleep-badges :bleep="$bleep" size="sm" />', ['bleep' => $bleep]);
     }
 
     /**

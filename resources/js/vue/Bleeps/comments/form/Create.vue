@@ -1,6 +1,9 @@
 <script setup>
 import { ref, computed, nextTick } from 'vue';
 import LucideIcon from '../../../LucideIcons.vue';
+import { filesFromDrop } from '../../../../media/drag-drop';
+
+const MEDIA_ACCEPT = 'image/*,video/*,audio/*,.flac,.alac,.aac,.opus,.oga,.m4a,.aiff,.aif,.wma,.mkv,.mov,.m4v,.3gp';
 
 const props = defineProps({
     bleepId: {
@@ -107,7 +110,7 @@ const handleTextareaInput = () => {
 const handleMediaSelect = () => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'image/*,video/*,audio/*,.flac,.alac,.aac,.opus,.oga,.m4a,.aiff,.aif,.wma,.mkv,.mov,.m4v,.3gp';
+    input.accept = MEDIA_ACCEPT;
 
     input.onchange = (e) => {
         const file = e.target.files?.[0];
@@ -117,6 +120,46 @@ const handleMediaSelect = () => {
         }
     };
     input.click();
+};
+
+// ── Drag and drop ─────────────────────────────────────────────────────────
+const dragActive = ref(false);
+let dragDepth = 0;
+
+const isFileDrag = (event) => Array.from(event?.dataTransfer?.types || []).includes('Files');
+
+const onDragEnter = (event) => {
+    if (!isFileDrag(event) || isSubmitting.value) return;
+
+    event.preventDefault();
+    dragDepth += 1;
+    dragActive.value = true;
+};
+
+const onDragOver = (event) => {
+    if (!isFileDrag(event) || isSubmitting.value) return;
+
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    dragActive.value = true;
+};
+
+const onDragLeave = (event) => {
+    if (!isFileDrag(event)) return;
+
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dragActive.value = false;
+};
+
+const onDrop = (event) => {
+    if (!isFileDrag(event)) return;
+
+    event.preventDefault();
+    dragDepth = 0;
+    dragActive.value = false;
+
+    const [file] = filesFromDrop(event, MEDIA_ACCEPT);
+    if (file) selectedMedia.value = file;
 };
 
 const clearMedia = () => {
@@ -221,7 +264,22 @@ const handleCancel = () => {
 </script>
 
 <template>
-    <div class="comment-form">
+    <div
+        class="comment-form relative"
+        @dragenter="onDragEnter"
+        @dragover="onDragOver"
+        @dragleave="onDragLeave"
+        @drop="onDrop"
+    >
+        <!-- Drop hint -->
+        <div
+            v-if="dragActive"
+            class="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-primary bg-base-100/90 text-primary"
+        >
+            <LucideIcon name="upload-cloud" size="22" />
+            <span class="text-xs font-semibold">Drop to attach a file</span>
+        </div>
+
         <!-- Media Preview -->
         <div v-if="showMediaPreview" class="mb-1">
             <div class="inline-flex max-w-44 w-full relative rounded-xl overflow-hidden bg-base-200 shadow">

@@ -4,6 +4,9 @@ import LucideIcon from '../../../LucideIcons.vue';
 import DropdownMenu from '../../../components/DropdownMenu.vue';
 import CommentMedia from './Media.vue';
 import { formatRelativeTime } from '../../../../utils/relativeTime.js';
+import { filesFromDrop } from '../../../../media/drag-drop';
+
+const MEDIA_ACCEPT = 'image/*,video/*,audio/*,.flac,.alac,.aac,.opus,.oga,.m4a,.aiff,.aif,.wma,.mkv,.mov,.m4v,.3gp';
 
 const props = defineProps({
     comment: {
@@ -128,6 +131,28 @@ const userRole = computed(() => {
     if (isCommentAnonymous.value) return null;
     const role = props.comment.user?.role;
     return (role === 'admin' || role === 'moderator') ? role : null;
+});
+
+const roleMeta = computed(() => {
+    if (userRole.value === 'admin') {
+        return {
+            icon: 'sparkles',
+            label: 'Admin',
+            description: 'Platform administrator — can manage users, content, and settings.',
+            tone: 'border border-amber-500/30 bg-amber-500/10 text-amber-500',
+        };
+    }
+
+    if (userRole.value === 'moderator') {
+        return {
+            icon: 'sparkles',
+            label: 'Moderator',
+            description: 'Moderator — can review reports and help keep the community safe.',
+            tone: 'border border-sky-500/30 bg-sky-500/10 text-sky-500',
+        };
+    }
+
+    return null;
 });
 
 const isVerified = computed(() => {
@@ -350,6 +375,58 @@ const clearEditMedia = () => {
     editSelectedMedia.value = null;
 };
 
+// ── Drag and drop ─────────────────────────────────────────────────────────
+const dragActive = ref(false);
+let dragDepth = 0;
+
+const isFileDrag = (event) => Array.from(event?.dataTransfer?.types || []).includes('Files');
+
+const onDragEnter = (event) => {
+    if (!isFileDrag(event)) return;
+
+    event.preventDefault();
+    dragDepth += 1;
+    dragActive.value = true;
+};
+
+const onDragOver = (event) => {
+    if (!isFileDrag(event)) return;
+
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    dragActive.value = true;
+};
+
+const onDragLeave = (event) => {
+    if (!isFileDrag(event)) return;
+
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dragActive.value = false;
+};
+
+const onDrop = (event) => {
+    if (!isFileDrag(event)) return;
+
+    event.preventDefault();
+    dragDepth = 0;
+    dragActive.value = false;
+
+    const [file] = filesFromDrop(event, MEDIA_ACCEPT);
+    if (!file) return;
+
+    if (isEditing.value) {
+        editSelectedMedia.value = file;
+        return;
+    }
+
+    if (!props.authenticatedUserId) return;
+
+    // Dropping on a collapsed comment opens its reply form so the file has an
+    // obvious home instead of being silently ignored.
+    showReplyForm.value = true;
+    replyMedia.value = file;
+};
+
 const removeEditCurrentMedia = () => {
     editRemoveCurrentMedia.value = true;
     editCurrentMediaPath.value = null;
@@ -505,7 +582,7 @@ const reportComment = () => {
 </script>
 
 <template>
-    <div class="comment-card rounded-lg shadow-sm transition-all"
+    <div class="comment-card relative rounded-lg shadow-sm transition-all"
         :class="[
             showReplyForm ? 'border-2 border-primary' : `border ${borderClass}`,
             componentClass,
@@ -513,7 +590,20 @@ const reportComment = () => {
         ]"
         :data-comment-id="comment.id"
         :data-comment-depth="props.depth"
+        @dragenter="onDragEnter"
+        @dragover="onDragOver"
+        @dragleave="onDragLeave"
+        @drop="onDrop"
     >
+        <!-- Drop hint -->
+        <div
+            v-if="dragActive"
+            class="pointer-events-none absolute inset-1 z-30 flex flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-primary bg-base-100/90 text-primary"
+        >
+            <LucideIcon name="upload-cloud" :size="22" />
+            <span class="text-xs font-semibold">Drop to attach a file</span>
+        </div>
+
         <div>
             <!-- Header Row -->
             <div class="flex items-start gap-3">
@@ -534,14 +624,24 @@ const reportComment = () => {
                         </a>
 
                         <!-- Role Badge (hidden for anon) -->
-                        <div v-if="userRole" class="flex items-center">
-                            <LucideIcon
-                                name="sparkles"
-                                :size="iconSize"
-                                :class="userRole === 'admin' ? 'text-teal-500' : 'text-amber-500'"
-                                :title="userRole.charAt(0).toUpperCase() + userRole.slice(1)"
-                            />
-                        </div>
+                        <span
+                            v-if="roleMeta"
+                            class="role-badge gap-0.5 px-1 py-0.5"
+                            :class="roleMeta.tone"
+                            data-role-badge
+                            tabindex="0"
+                            role="button"
+                            aria-expanded="false"
+                            :aria-label="`${roleMeta.label}. ${roleMeta.description}`"
+                        >
+                            <LucideIcon :name="roleMeta.icon" :size="iconSize" />
+                            <span class="role-tooltip card card-compact border border-base-300 bg-base-100 text-base-content shadow-2xl" role="tooltip">
+                                <span class="card-body gap-1 p-3">
+                                    <span class="role-tooltip-title">{{ roleMeta.label }}</span>
+                                    <span class="role-tooltip-body">{{ roleMeta.description }}</span>
+                                </span>
+                            </span>
+                        </span>
 
                         <!-- OP badge -->
                         <span

@@ -6,15 +6,16 @@
         $navMobileMode = Auth::user()->getNavMobileMode();
     }
 
-    // Chat owns the whole viewport on phones, so it hides the app-level mobile
-    // navigation and provides its own way back to the feed.
-    $showMobileNav = ! request()->routeIs('messages', 'chat.conversation');
+    // Chat hides the app navigation on phones, but its list page keeps a menu
+    // FAB so people can still reach the rest of the app. Inside a conversation
+    // the FAB is hidden by CSS (body[data-chat-view='chat']).
+    $onChatPage = request()->routeIs('messages', 'chat.conversation');
 
     $drawerSide = str_ends_with($navFabPosition, 'left') ? 'left' : 'right';
     $drawerHiddenClass = $drawerSide === 'right' ? 'translate-x-full' : '-translate-x-full';
 @endphp
 
-@if ($showMobileNav && $navMobileMode === 'bottom' && Auth::check())
+@if (! $onChatPage && $navMobileMode === 'bottom' && Auth::check())
     {{-- Bottom navigation bar: every primary section plus the full menu. --}}
     <nav
         id="mobile-nav-strip"
@@ -39,7 +40,7 @@
     </nav>
 @endif
 
-@if ($showMobileNav && $navMobileMode === 'fab')
+@if ($navMobileMode === 'fab' || $onChatPage)
     {{-- Mobile slide-over trigger --}}
     <button
         id="mobile-menu-btn"
@@ -53,7 +54,6 @@
     </button>
 @endif
 
-@if ($showMobileNav)
 <div id="hor-mobile-overlay" class="fixed inset-0 bg-black/50 z-50 hidden lg:hidden transition-opacity duration-300" aria-hidden="true"></div>
 
 <aside
@@ -120,4 +120,3 @@
         @endauth
     </div>
 </aside>
-@endif

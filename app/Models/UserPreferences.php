@@ -14,6 +14,7 @@ class UserPreferences extends Model
         'nav_fab_position',
         'nav_mobile_mode',
         'theme',
+        'audio_player_style',
 
         // Content preferences
         'show_nsfw',
@@ -61,6 +62,7 @@ class UserPreferences extends Model
         'nav_fab_position' => 'string',
         'nav_mobile_mode' => 'string',
         'theme' => 'string',
+        'audio_player_style' => 'string',
 
         'show_nsfw' => 'boolean',
         'blur_nsfw_media' => 'boolean',
@@ -112,6 +114,7 @@ class UserPreferences extends Model
             'nav_fab_position' => 'bottom-right',
             'nav_mobile_mode' => 'fab',
             'theme' => 'system',
+            'audio_player_style' => 'default',
 
             // Content preferences
             'show_nsfw' => false,

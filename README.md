@@ -11,6 +11,7 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 ### Social
 
 - Create, edit, and delete short posts ("bleeps"), with optional image, video, or audio attachments
+- Owners can always edit or delete their own bleeps; comment and chat edit windows follow the shared content-window rules
 - Anonymous posts and NSFW posts with per-user content and blur preferences
 - For You, Following, and Friends feed tabs with pagination and lazy loading
 - Likes on bleeps, comments, and replies
@@ -18,6 +19,7 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 - Reposts and tokenized share links
 - Post view counts and soft-deleted posts
 - User profiles with separate bleeps and reposts tabs
+- Role and verified badges use an icon + colour pill, with a hover, focus, or tap tooltip that explains the role
 - Follow/unfollow, follower and following lists, and follow requests for private profiles
 - People discovery and user search
 - Blocking and blocked-user management
@@ -26,6 +28,11 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 ### Media
 
 - Image, video, and audio attachments with single-media, grid (up to 9 plus a `+N` tile), and inline player layouts
+- Audio durations are captured in the browser at upload time, with a lazy server fallback for older files
+- Five preset audio-player designs (classic card, slim player, pill, waveform card, and retro), selected in Preferences
+- Custom video chrome on posts: play/pause, seek bar, volume popover, collapsible playback-speed drawer, loop, picture-in-picture, and fullscreen
+- Optional streaming media downloads with a live progress row instead of an apparently frozen browser download
+- Drag-and-drop media onto the bleep composer, comment and reply forms, chat composer, and bulletin note editors
 - Full-screen media viewer with zoom, pan, double-tap zoom, wheel zoom, keyboard shortcuts, and swipe navigation
 - Server-resized images: 640 px thumbnails for grids and an 1800 px copy for the viewer, generated once and cached on disk
 - Feed playback pauses while the viewer is open and resumes after it closes
@@ -34,12 +41,20 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 ### Messaging
 
 - Direct messages and group conversations
-- Real-time message delivery, conversation updates, and online presence
-- Unread counts, read receipts, and delivery states
+- Real-time message delivery, conversation updates, and online presence through Reverb
+- Unread counts, read receipts, and grouped delivered/seen states that show the latest receipt per participant
 - Replies, reactions, editing, and soft deletion
 - Image, video, audio, and recorded voice messages
 - Typing indicators
 - Conversation search and user search when starting a chat
+
+### Notifications
+
+- Dedicated inbox page instead of a dropdown panel, with a live unread badge on the bell
+- Rows load from a paginated JSON API and expand in place to show the full details
+- Tap an expandable row to mark it read; actionable notifications show a single navigation button (view bleep, view profile, review security, open reports, open admin panel)
+- Social, moderation, and account categories with all/unread/staff filters and a mark-all-read action
+- Real-time inserts over Reverb with a polling fallback when Reverb is unavailable
 
 ### Accounts and privacy
 
@@ -157,6 +172,8 @@ REVERB_HOST=127.0.0.1
 REVERB_PORT=8080
 REVERB_SCHEME=http
 ```
+
+`REVERB_HOST` is used twice: the browser connects to it over WebSocket, while the server connects to the same host to publish events. A wildcard value such as `0.0.0.0` (or `::`) works for the listener but cannot be dialled by the broadcaster, so `config/broadcasting.php` resolves wildcard and empty hosts to `127.0.0.1` for the server-to-server connection. The websocket listener still binds to `REVERB_SERVER_HOST`, which defaults to `0.0.0.0`.
 
 ### Large media uploads
 

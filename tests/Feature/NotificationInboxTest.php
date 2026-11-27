@@ -26,31 +26,57 @@ beforeEach(function () {
 
 it('requires authentication for the inbox and its api', function () {
     $this->get(route('notifications.index'))->assertRedirect(route('login'));
+    $this->getJson(route('notifications.inbox'))->assertUnauthorized();
     $this->getJson(route('notifications.data'))->assertUnauthorized();
     $this->getJson(route('notifications.unread-count'))->assertUnauthorized();
     $this->postJson(route('notifications.read-all'))->assertUnauthorized();
 });
 
-it('renders only the signed in user notifications', function () {
+it('renders the page-based inbox shell without server-rendered rows', function () {
+    $user = User::factory()->create();
+
+    inboxNotification($user, ['data' => ['actor_name' => 'Alice']]);
+
+    $response = $this->actingAs($user)->get(route('notifications.index'));
+
+    $response->assertOk()
+        ->assertSee('id="notifications-page"', false)
+        ->assertSee(route('notifications.inbox'), false)
+        ->assertSee('data-notification-list', false)
+        ->assertSee('data-notification-mark-all', false)
+        ->assertSee('id="notification-row-template"', false)
+        ->assertSee('data-row-details', false)
+        ->assertSee('data-row-action', false)
+        ->assertDontSee('data-notification-id=', false)
+        ->assertDontSee('notificationsBell', false);
+});
+
+it('returns only the signed in user notifications from the inbox api', function () {
     $user = User::factory()->create();
     $actor = User::factory()->create(['dname' => 'Alice']);
 
     inboxNotification($user, [
         'actor_id' => $actor->id,
+        'url' => route('user.profile', ['username' => $actor->username]),
         'data' => ['actor_name' => 'Alice'],
     ]);
     inboxNotification(User::factory()->create(), [
         'data' => ['actor_name' => 'Mallory'],
     ]);
 
-    $response = $this->actingAs($user)->get(route('notifications.index'));
+    $response = $this->actingAs($user)->getJson(route('notifications.inbox'));
 
     $response->assertOk()
-        ->assertSee('Alice followed you')
-        ->assertDontSee('Mallory followed you');
+        ->assertJsonCount(1, 'notifications')
+        ->assertJsonPath('notifications.0.title', 'Alice followed you')
+        ->assertJsonPath('notifications.0.read', false)
+        ->assertJsonPath('notifications.0.requires_navigation', true);
+
+    expect(collect($response->json('notifications'))->pluck('title'))
+        ->not->toContain('Mallory followed you');
 });
 
-it('filters the inbox by unread state', function () {
+it('filters the inbox api by unread state', function () {
     $user = User::factory()->create();
 
     inboxNotification($user, ['data' => ['actor_name' => 'UnreadActor']]);
@@ -59,17 +85,17 @@ it('filters the inbox by unread state', function () {
         'read_at' => now(),
     ]);
 
-    $response = $this->actingAs($user)->get(route('notifications.index', ['filter' => 'unread']));
+    $response = $this->actingAs($user)
+        ->getJson(route('notifications.inbox', ['filter' => 'unread']));
 
-    $response->assertOk()
-        ->assertSee('UnreadActor followed you');
+    $response->assertOk()->assertJsonCount(1, 'notifications');
 
-    // The page chrome (mobile activity drawer) may show recent notifications,
-    // so assert on the filtered inbox payload itself.
-    $titles = collect($response->viewData('notifications')->items())->pluck('title');
+    expect($response->json('notifications.0.title'))->toBe('UnreadActor followed you');
 
-    expect($titles)->toContain('UnreadActor followed you')
-        ->not->toContain('ReadActor followed you');
+    $this->actingAs($user)
+        ->get(route('notifications.index', ['filter' => 'unread']))
+        ->assertOk()
+        ->assertSee('data-filter="unread"', false);
 });
 
 it('shows the staff filter and staff rows only to staff', function () {
@@ -90,28 +116,134 @@ it('shows the staff filter and staff rows only to staff', function () {
     $memberPage = $this->actingAs($member)->get(route('notifications.index'));
 
     $memberPage->assertOk()
-        ->assertDontSee('filter=staff', false)
-        ->assertDontSee('A new report needs review');
+        ->assertDontSee('filter=staff', false);
+
+    $this->actingAs($member)
+        ->getJson(route('notifications.inbox', ['filter' => 'staff']))
+        ->assertOk()
+        ->assertJsonPath('filter', 'all')
+        ->assertJsonPath('notifications.0.title', 'Alice followed you');
 
     $moderatorPage = $this->actingAs($moderator)->get(route('notifications.index', ['filter' => 'staff']));
 
     $moderatorPage->assertOk()
         ->assertSee('filter=staff', false)
-        ->assertSee('A new report needs review');
+        ->assertSee('data-filter="staff"', false);
+
+    $this->actingAs($moderator)
+        ->getJson(route('notifications.inbox', ['filter' => 'staff']))
+        ->assertOk()
+        ->assertJsonPath('filter', 'staff')
+        ->assertJsonPath('notifications.0.title', 'A new report needs review');
 });
 
-it('ignores an unknown filter', function () {
+it('ignores an unknown inbox filter', function () {
     $user = User::factory()->create();
 
     inboxNotification($user, ['data' => ['actor_name' => 'Alice']]);
 
     $this->actingAs($user)
-        ->get(route('notifications.index', ['filter' => 'nonsense']))
+        ->getJson(route('notifications.inbox', ['filter' => 'nonsense']))
         ->assertOk()
-        ->assertSee('Alice followed you');
+        ->assertJsonPath('filter', 'all')
+        ->assertJsonPath('notifications.0.title', 'Alice followed you');
 });
 
-it('returns the latest notifications and unread count for the bell', function () {
+it('paginates the inbox api for load more', function () {
+    $user = User::factory()->create();
+
+    foreach (range(1, 25) as $index) {
+        inboxNotification($user, ['data' => ['actor_name' => "Actor {$index}"]]);
+    }
+
+    $first = $this->actingAs($user)
+        ->getJson(route('notifications.inbox', ['per_page' => 10]));
+
+    $first->assertOk()
+        ->assertJsonCount(10, 'notifications')
+        ->assertJsonPath('page', 1)
+        ->assertJsonPath('has_more', true)
+        ->assertJsonPath('next_page', 2)
+        ->assertJsonPath('total', 25);
+
+    $this->actingAs($user)
+        ->getJson(route('notifications.inbox', ['per_page' => 10, 'page' => 3]))
+        ->assertOk()
+        ->assertJsonCount(5, 'notifications')
+        ->assertJsonPath('has_more', false)
+        ->assertJsonPath('next_page', null);
+});
+
+it('returns expanded details and navigation labels for actionable notifications', function () {
+    $user = User::factory()->create();
+
+    inboxNotification($user, [
+        'type' => NotificationType::BleepShared,
+        'audience' => NotificationAudience::User,
+        'category' => NotificationCategory::Social,
+        'url' => route('post', ['id' => 42]),
+        'data' => [
+            'actor_name' => 'Alice',
+            'excerpt' => 'A shared bleep',
+            'anonymous' => false,
+        ],
+    ]);
+
+    inboxNotification($user, [
+        'type' => NotificationType::ProfileVisited,
+        'audience' => NotificationAudience::User,
+        'category' => NotificationCategory::Visits,
+        'url' => route('user.profile', ['username' => 'alice']),
+        'data' => ['actor_name' => 'Alice'],
+    ]);
+
+    inboxNotification($user, [
+        'type' => NotificationType::SignedIn,
+        'audience' => NotificationAudience::User,
+        'category' => NotificationCategory::Account,
+        'url' => route('settings.devices'),
+        'data' => [
+            'device' => 'Windows · Chrome',
+            'ip' => '203.0.113.10',
+        ],
+    ]);
+
+    inboxNotification($user, [
+        'type' => NotificationType::WarningIssued,
+        'audience' => NotificationAudience::User,
+        'category' => NotificationCategory::Moderation,
+        'url' => route('notifications.index'),
+        'data' => [
+            'reason' => 'Spam',
+            'strikes' => 2,
+        ],
+    ]);
+
+    $response = $this->actingAs($user)->getJson(route('notifications.inbox'));
+    $items = collect($response->json('notifications'))->keyBy('type');
+
+    $response->assertOk();
+
+    expect($items['bleep.shared']['requires_navigation'])->toBeTrue()
+        ->and($items['bleep.shared']['action_label'])->toBe('View bleep')
+        ->and(collect($items['bleep.shared']['details'])->pluck('label'))->toContain('Content')
+        ->and(collect($items['bleep.shared']['details'])->pluck('value'))->toContain('A shared bleep');
+
+    expect($items['profile.visited']['action_label'])->toBe('View profile')
+        ->and($items['account.signed_in']['action_label'])->toBe('Review account security')
+        ->and(collect($items['account.signed_in']['details'])->pluck('value'))
+        ->toContain('Windows · Chrome')
+        ->and(collect($items['account.signed_in']['details'])->pluck('value'))
+        ->toContain('203.0.113.10');
+
+    // Warnings already live on the inbox page, so they expand in place rather
+    // than offering a pointless link back to the same page.
+    expect($items['moderation.warned']['requires_navigation'])->toBeFalse()
+        ->and($items['moderation.warned']['action_label'])->toBeNull()
+        ->and(collect($items['moderation.warned']['details'])->pluck('value'))->toContain('Spam');
+});
+
+it('returns the latest notifications and unread count for legacy clients', function () {
     $user = User::factory()->create();
 
     foreach (range(1, 12) as $index) {
@@ -189,16 +321,19 @@ it('marks every notification as read', function () {
     expect(Notification::where('user_id', $user->id)->whereNull('read_at')->count())->toBe(0);
 });
 
-it('wires unread quick-card notifications to the read endpoint', function () {
+it('links the navigation bell to the notification page instead of a dropdown', function () {
     $user = User::factory()->create();
-    $notification = inboxNotification($user, [
+
+    inboxNotification($user, [
         'url' => route('notifications.index'),
         'data' => ['actor_name' => 'Alice'],
     ]);
 
-    $response = $this->actingAs($user)->get(route('home'));
+    $body = $this->actingAs($user)->get(route('home'))->assertOk()->getContent();
 
-    $response->assertOk()
-        ->assertSee('data-notification-id="'.$notification->id.'"', false)
-        ->assertSee('data-notification-read="0"', false);
+    expect($body)->toContain('data-notifications-link')
+        ->and($body)->toContain('nav-notification-unread-badge')
+        ->and($body)->toContain(route('notifications.index'))
+        ->and($body)->not->toContain('data-quick-notification-badge')
+        ->and($body)->not->toContain('notificationsBell');
 });

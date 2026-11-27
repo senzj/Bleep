@@ -53,15 +53,11 @@
 
                                 @if ($canViewContent)
                                     {{-- Role --}}
-                                    @if ($user->role === 'admin')
-                                        <i data-lucide="sparkles" class="w-5 h-5 text-teal-500" aria-label="Admin"></i>
-                                    @elseif ($user->role === 'moderator')
-                                        <i data-lucide="sparkles" class="w-5 h-5 text-amber-500" aria-label="Moderator"></i>
-                                    @endif
+                                    <x-role-badge :role="$user->role" size="md" show-label />
 
                                     {{-- Verified Badge --}}
                                     @if ($user->is_verified)
-                                        <i data-lucide="badge-check" class="w-5 h-5 text-blue-500 shrink-0"></i>
+                                        <i data-lucide="badge-check" class="w-5 h-5 text-blue-500 shrink-0" title="Verified account" aria-label="Verified account"></i>
                                     @endif
 
                                     {{-- Bot Badge --}}

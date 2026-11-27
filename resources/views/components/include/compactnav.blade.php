@@ -1,8 +1,4 @@
 @auth
-    @php
-        $compactUnreadCount = once(fn () => app(\App\Services\Notifications\NotificationService::class)->unreadCount(auth()->user()));
-    @endphp
-
     {{-- Floating compact navigation. The full navbar is hidden by body.nav-compact
          and these clusters take over the top of the viewport. The centre of the
          row is intentionally left empty so page tabs can rise into it. --}}
@@ -24,18 +20,7 @@
         {{-- Right cluster: notifications and user profile --}}
         <div class="compact-nav__cluster compact-nav__cluster--right hidden lg:flex">
             {{-- Notification icon --}}
-            <a href="{{ route('notifications.index') }}"
-               class="compact-nav__icon btn btn-ghost rounded-lg"
-               aria-label="Notifications">
-                <span class="relative inline-flex">
-                    <i data-lucide="bell" class="h-5 w-5"></i>
-                    <span
-                        class="nav-notification-unread-badge absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-[10px] font-bold leading-none text-white{{ $compactUnreadCount > 0 ? '' : ' hidden' }}"
-                    >
-                        {{ $compactUnreadCount > 0 ? ($compactUnreadCount > 99 ? '99+' : $compactUnreadCount) : '' }}
-                    </span>
-                </span>
-            </a>
+            <x-notifications.bell />
 
             {{-- User profile --}}
             <div class="compact-nav__profile nav-profile flex items-center">

@@ -79,7 +79,7 @@ it('lets owners edit a bleep inside the ten minute window', function () {
     expect($bleep->fresh()->message)->toBe('Edited bleep');
 });
 
-it('stops owners from editing a bleep after ten minutes', function () {
+it('lets owners edit a bleep after the edit window closes', function () {
     $owner = User::factory()->create();
     $bleep = Bleep::factory()->for($owner)->create([
         'message' => 'Original bleep',
@@ -88,12 +88,12 @@ it('stops owners from editing a bleep after ten minutes', function () {
 
     $this->actingAs($owner)
         ->put("/bleeps/{$bleep->id}/update", ['message' => 'Edited bleep'])
-        ->assertForbidden();
+        ->assertRedirect();
 
-    expect($bleep->fresh()->message)->toBe('Original bleep');
+    expect($bleep->fresh()->message)->toBe('Edited bleep');
 });
 
-it('stops owners from deleting a bleep after one week', function () {
+it('lets owners delete a bleep after one week', function () {
     $owner = User::factory()->create();
     $bleep = Bleep::factory()->for($owner)->create([
         'created_at' => now()->subDays(8),
@@ -101,9 +101,9 @@ it('stops owners from deleting a bleep after one week', function () {
 
     $this->actingAs($owner)
         ->delete("/bleeps/{$bleep->id}/delete")
-        ->assertForbidden();
+        ->assertRedirect();
 
-    $this->assertNotSoftDeleted('bleeps', ['id' => $bleep->id]);
+    $this->assertSoftDeleted('bleeps', ['id' => $bleep->id]);
 });
 
 it('accepts up to nine media files on a bleep', function () {
@@ -142,4 +142,97 @@ it('rejects more than nine media files on a bleep', function () {
         ->assertJsonValidationErrors(['media']);
 
     expect(Bleep::count())->toBe(0);
+});
+
+it('renders the admin role badge and verified badge on a bleep', function () {
+    $admin = User::factory()->create([
+        'role' => 'admin',
+        'is_verified' => true,
+    ]);
+    $bleep = Bleep::factory()->for($admin)->create([
+        'message' => 'Admin bleep',
+        'is_anonymous' => false,
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('post', ['id' => $bleep->id]))
+        ->assertOk()
+        ->assertSee('data-bleep-badges="'.$bleep->id.'"', false)
+        ->assertSee('data-role-badge', false)
+        ->assertSee('data-lucide="sparkles"', false)
+        ->assertSee('data-lucide="badge-check"', false)
+        ->assertSee('role-tooltip', false)
+        ->assertSee('text-amber-500', false)
+        ->assertSee('Admin', false);
+});
+
+it('renders the moderator sparkle badge', function () {
+    $moderator = User::factory()->create(['role' => 'moderator']);
+    $bleep = Bleep::factory()->for($moderator)->create([
+        'message' => 'Moderator bleep',
+        'is_anonymous' => false,
+    ]);
+
+    $this->actingAs($moderator)
+        ->get(route('post', ['id' => $bleep->id]))
+        ->assertOk()
+        ->assertSee('data-lucide="sparkles"', false)
+        ->assertSee('text-sky-500', false)
+        ->assertSee('Moderator', false);
+});
+
+it('returns the same server-rendered badge markup when a bleep is edited', function () {
+    $admin = User::factory()->create([
+        'role' => 'admin',
+        'is_verified' => true,
+    ]);
+    $bleep = Bleep::factory()->for($admin)->create([
+        'message' => 'Before edit',
+        'is_anonymous' => false,
+    ]);
+
+    $response = $this->actingAs($admin)
+        ->putJson("/bleeps/{$bleep->id}/update", ['message' => 'After edit'])
+        ->assertOk()
+        ->assertJsonPath('success', true);
+
+    expect($response->json('bleep.badges_html'))
+        ->toContain('data-bleep-badges="'.$bleep->id.'"')
+        ->toContain('data-role-badge')
+        ->toContain('data-lucide="sparkles"')
+        ->toContain('data-lucide="badge-check"')
+        ->not->toContain('ADMIN');
+});
+
+it('omits the role badge markup for anonymous bleeps', function () {
+    $admin = User::factory()->create([
+        'role' => 'admin',
+        'is_verified' => true,
+    ]);
+    $bleep = Bleep::factory()->for($admin)->create([
+        'message' => 'Anonymous edit',
+        'is_anonymous' => true,
+    ]);
+
+    $response = $this->actingAs($admin)
+        ->putJson("/bleeps/{$bleep->id}/update", [
+            'message' => 'Anonymous edit',
+            'is_anonymous' => true,
+        ])
+        ->assertOk();
+
+    expect($response->json('bleep.badges_html'))->toBe('');
+});
+
+it('renders the role badge on a profile page', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $viewer = User::factory()->create();
+
+    $this->actingAs($viewer)
+        ->get(route('user.profile', ['username' => $admin->username]))
+        ->assertOk()
+        ->assertSee('data-role-badge', false)
+        ->assertSee('data-lucide="sparkles"', false)
+        ->assertSee('role-tooltip', false)
+        ->assertSee('Admin', false);
 });

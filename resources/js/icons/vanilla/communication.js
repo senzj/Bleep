@@ -10,4 +10,5 @@ export {
     Megaphone,
     Share2,
     Mail,
+    HeartPulse,
 } from 'lucide';

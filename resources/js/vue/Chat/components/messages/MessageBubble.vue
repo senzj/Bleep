@@ -27,6 +27,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    deliveredAvatars: {
+        type: Array,
+        default: () => [],
+    },
     showAvatar: {
         type: Boolean,
         default: true,
@@ -460,7 +464,7 @@ onUnmounted(() => {
                 </div>
 
                 <!-- Reply + Message bubbles wrapper (flex column to stack vertically) -->
-                <div class="flex flex-col gap-1">
+                <div class="flex w-full flex-col gap-1" :class="mine ? 'items-end' : 'items-start'">
                     <!-- Reply preview above the message bubble (hidden if deleted) -->
                     <MessageReply
                         v-if="!isDeleted"
@@ -469,7 +473,7 @@ onUnmounted(() => {
                         @scroll-to-message="(id) => emit('scroll-to-message', id)"
                     />
 
-                    <div v-if="showsBubble" class="chat-bubble relative items-center min-w-30 max-w-80 gap-1" :class="[
+                    <div v-if="showsBubble" class="chat-bubble relative items-center gap-1" :class="[
                         isDeleted ? 'chat-bubble-ghost' : bubbleClass(mine),
                         highlighted ? 'ring-2 ring-primary ring-offset-1 ring-offset-base-100' : '',
                     ]">
@@ -519,7 +523,7 @@ onUnmounted(() => {
 
                     <!-- Attachments: bleep cards, audio and galleries live outside
                          the bubble so they fill the message column edge to edge. -->
-                    <div v-if="!isDeleted && !editing && hasAttachments" class="relative w-full max-w-[min(100%,24rem)]">
+                    <div v-if="!isDeleted && !editing && hasAttachments" class="relative w-full max-w-[min(100%,24rem)]" :class="mine ? 'self-end' : 'self-start'">
                         <MessageActions
                             v-if="!showsBubble"
                             :message-id="message.id"
@@ -567,6 +571,6 @@ onUnmounted(() => {
         </div>
 
         <!-- Seen avatars (hidden for deleted messages) -->
-        <MessageSeen v-if="!isDeleted && preferences.showSeen" :message="message" :seenAvatars="seenAvatars" :mine="mine" />
+        <MessageSeen v-if="!isDeleted && preferences.showSeen" :message="message" :seen-avatars="seenAvatars" :delivered-avatars="deliveredAvatars" :mine="mine" />
     </div>
 </template>

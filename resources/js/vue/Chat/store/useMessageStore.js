@@ -400,6 +400,12 @@ const applyReadReceipt = (conversationId, messageId, reader, readAt) => {
         message.seen_by = seenBy;
         message.read_count = seenBy.length;
         message.status = 'seen';
+
+        if (Array.isArray(message.delivered_to)) {
+            message.delivered_to = message.delivered_to.filter(
+                (item) => Number(item.id) !== Number(reader.id),
+            );
+        }
     });
 
     // Update participant's last_read_at in the conversation

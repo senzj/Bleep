@@ -15,7 +15,19 @@ it('shows the system page to admins', function () {
         ->assertSee('PHP version')
         ->assertSee(PHP_VERSION)
         ->assertSee('Reverb')
+        ->assertSee('Chat enabled')
+        ->assertSee('Navigation tab')
         ->assertSee('Registration open');
+});
+
+it('shows the chat navigation status on the system page', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+
+    $this->actingAs($admin)
+        ->get('/admin/system')
+        ->assertOk()
+        ->assertSee('Realtime transport')
+        ->assertSee('Reverb');
 });
 
 it('forbids regular users from the system page', function () {

@@ -247,6 +247,8 @@ Route::middleware('auth')->group((function () {
         ->name('notifications.index');
     Route::get('/api/notifications', [NotificationController::class, 'data'])
         ->name('notifications.data');
+    Route::get('/api/notifications/inbox', [NotificationController::class, 'inbox'])
+        ->name('notifications.inbox');
     Route::get('/api/notifications/unread-count', [NotificationController::class, 'unreadCount'])
         ->name('notifications.unread-count');
     Route::post('/api/notifications/read-all', [NotificationController::class, 'markAllRead'])

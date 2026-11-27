@@ -41,7 +41,8 @@ const viewCount = computed(() => {
     <a
         v-else
         :href="bleep.url"
-        class="block w-full overflow-hidden rounded-xl border bg-base-100 text-left transition hover:border-primary hover:bg-primary/5"
+        draggable="false"
+        class="block w-full select-none overflow-hidden rounded-xl border bg-base-100 text-left transition hover:border-primary hover:bg-primary/5"
         :class="mine ? 'border-primary/30' : 'border-base-300'"
         :aria-label="`Open bleep by ${bleep.author_name}`"
     >
@@ -78,13 +79,15 @@ const viewCount = computed(() => {
         <p v-else class="mt-1.5 px-3 text-sm italic text-base-content/60">Media bleep</p>
 
         <!-- Media -->
-        <img
-            v-if="bleep.media_url"
-            :src="bleep.media_url"
-            alt=""
-            loading="lazy"
-            class="mt-2 max-h-72 w-full object-cover"
-        />
+        <div v-if="bleep.media_url" class="mt-2 aspect-video w-full overflow-hidden bg-base-200">
+            <img
+                :src="bleep.media_url"
+                alt=""
+                draggable="false"
+                loading="lazy"
+                class="pointer-events-none h-full w-70 select-none object-cover"
+            />
+        </div>
 
         <!-- Footer: date and reach -->
         <div class="mt-2 flex items-center justify-between gap-2 border-t border-base-200 px-3 py-1.5 text-[11px] text-base-content/60">

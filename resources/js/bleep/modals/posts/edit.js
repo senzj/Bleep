@@ -7,6 +7,7 @@
  *  - Submits via XHR FormData (supports file upload + progress)
  *  - Updates the bleep card in-place without page reload
  */
+import { readMediaDurations } from '../../../media/duration';
 
 // ── Icon/toggle state helper ──────────────────────────────────────────────────
 function setIconState(btn, checked,
@@ -310,42 +311,32 @@ function updateBleepCard(b) {
     // ── Avatar ────────────────────────────────────────────────────────────────
     const avatarEl = document.querySelector(`.bleep-avatar[data-bleep-id="${b.id}"]`);
     if (avatarEl) {
+        const avatarUrl = b.avatar_url || '/images/avatar/default.jpg';
+
         avatarEl.innerHTML = b.is_anonymous
             ? `<div class="size-12 rounded-full bg-base-300 flex items-center justify-center overflow-hidden">
                    <i data-lucide="hat-glasses" class="w-6 h-6 text-base-content/80"></i>
                </div>`
-            : `<div class="size-12 rounded-full overflow-hidden">
-                   <img src="${b.avatar_url || '/images/avatar/default.jpg'}"
+            : `<div class="size-10 rounded-full overflow-hidden" data-avatar-url="${avatarUrl}">
+                   <img src="${avatarUrl}"
                         alt="${b.display_name}'s avatar"
-                        class="w-full h-full object-cover">
+                        class="block w-full h-full object-cover">
                </div>`;
         if (window.lucide) window.lucide.createIcons();
     }
 
     // ── Role / verified badges ────────────────────────────────────────────────
-    if (nameEl) {
-        const nameContainer = nameEl.closest('.font-semibold');
-        if (nameContainer) {
-            nameContainer.querySelectorAll('.role-badge, .verified-icon').forEach(el => el.remove());
+    // The server owns this fragment (role badge + verified icon). Replacing the
+    // whole wrapper keeps the edited card identical to the initial server
+    // render instead of rebuilding a second, slightly different badge style.
+    const badgesEl = document.querySelector(`[data-bleep-badges="${b.id}"]`);
 
-            if (!b.is_anonymous && b.user_role && ['admin','moderator'].includes(b.user_role)) {
-                const span = document.createElement('span');
-                span.className = b.user_role === 'admin'
-                    ? 'px-1 py-0.5 text-[10px] font-extrabold rounded bg-blue-500/20 text-blue-500 border border-blue-600/20 role-badge'
-                    : 'px-1 py-0.5 text-[10px] font-extrabold rounded bg-yellow-500/20 text-yellow-500 border border-yellow-600/20 role-badge';
-                span.textContent = b.user_role === 'admin' ? 'ADMIN' : 'MOD';
-                nameEl.insertAdjacentElement('afterend', span);
-            }
-
-            if (!b.is_anonymous && b.user_is_verified) {
-                const i = document.createElement('i');
-                i.setAttribute('data-lucide', 'badge-check');
-                i.className = 'verified-icon w-4 h-4 text-blue-500';
-                const after = nameContainer.querySelector('.role-badge') || nameEl;
-                after.insertAdjacentElement('afterend', i);
-                if (window.lucide) window.lucide.createIcons();
-            }
-        }
+    if (b.is_anonymous) {
+        badgesEl?.remove();
+    } else if (badgesEl) {
+        badgesEl.outerHTML = b.badges_html;
+    } else if (nameEl && b.badges_html) {
+        nameEl.insertAdjacentHTML('afterend', b.badges_html);
     }
 
     // ── Profile link wrapper (anon → div, non-anon → <a>) ────────────────────
@@ -373,6 +364,12 @@ function updateBleepCard(b) {
         btn.dataset.bleepAnonymous = b.is_anonymous ? '1' : '0';
         btn.dataset.bleepNsfw      = b.is_nsfw      ? '1' : '0';
     });
+
+    // Render pending icons only after the final DOM (including the anon ↔
+    // public wrapper swap) is in place, so the new badge icons cannot be lost.
+    if (window.renderLucideIcons) {
+        window.renderLucideIcons(document.querySelector(`[data-bleep-card="${b.id}"]`) || document);
+    }
 }
 
 // ── Replace the media gallery inside a bleep card ─────────────────────────────
@@ -723,6 +720,11 @@ document.addEventListener('submit', async (e) => {
 
     // Attach new files
     newSelectedFiles.forEach(file => formData.append('media[]', file));
+
+    const newDurations = await readMediaDurations(newSelectedFiles);
+    newDurations.forEach((seconds, index) => {
+        if (seconds) formData.append(`media_durations[${index}]`, seconds);
+    });
 
     // Attach IDs to remove — filter out any null/NaN that slipped in
     removeMediaIds

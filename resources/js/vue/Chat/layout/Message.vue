@@ -176,22 +176,22 @@ const handleReplyMessage = (message) => {
 					<i data-lucide="arrow-left" class="lucide lucide-sm"></i>
 				</button>
 
-                <div class="relative">
+				<div class="relative">
 					<img
 						:src="headerAvatarUrl"
 						:alt="`${headerTitle} avatar`"
 						class="h-10 w-10 rounded-full object-cover"
 					>
-                    <span
-                        v-if="showOnlineIndicator"
-                        class="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-base-100"
-                        :class="showOnlineIndicator ? 'bg-green-500' : 'bg-gray-500'"
-                    ></span>
+					<span
+						v-if="showOnlineIndicator"
+						class="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-base-100"
+						:class="showOnlineIndicator ? 'bg-green-500' : 'bg-gray-500'"
+					></span>
 				</div>
 
 				<div>
 					<h3 class="font-semibold">
-                        {{ headerTitle }}
+						{{ headerTitle }}
 					</h3>
 					<p class="text-base-content/70 text-xs">
 						{{ headerStatusText }}
@@ -233,40 +233,42 @@ const handleReplyMessage = (message) => {
 			</div>
 		</header>
 
+		<!-- :key remounts the list on every conversation switch, so it always
+		     starts at the newest message instead of keeping the old scroll. -->
 		<MessageList
+			:key="store.state.activeConversationId"
 			class="min-h-0 flex-1"
 			:messages="store.activeMessages.value"
 			:current-user-id="store.state.currentUserId"
-			:conversation-id="Number(store.state.activeConversationId || 0)"
 			:loading="store.state.loadingMessages"
 			:loaded="activeConversationMeta.loaded"
 			:has-more="activeConversationMeta.hasMore"
 			:loading-older="activeConversationMeta.loading && !!activeConversationMeta.oldestMessageId"
-            :participants="store.activeConversation.value?.participants || []"
-            @load-older="handleLoadOlderMessages"
-            @edit-message="handleEditMessage"
-            @delete-message="handleDeleteMessage"
-            @reply-message="handleReplyMessage"
-	    />
+			:participants="store.activeConversation.value?.participants || []"
+			@load-older="handleLoadOlderMessages"
+			@edit-message="handleEditMessage"
+			@delete-message="handleDeleteMessage"
+			@reply-message="handleReplyMessage"
+		/>
 
-        <div class="bg-base-100 shrink-0">
-            <p v-if="leaveError" class="border-base-300 border-t px-4 py-2 text-xs text-error">
-                {{ leaveError }}
-            </p>
+		<div class="bg-base-100 shrink-0">
+			<p v-if="leaveError" class="border-base-300 border-t px-4 py-2 text-xs text-error">
+				{{ leaveError }}
+			</p>
 
-            <p v-if="typingText && !hasLeftGroup" class="border-base-300 border-t px-4 py-1.5 text-xs italic opacity-70">
-                <span class="loading loading-dots loading-md mr-1"></span>
-                {{ typingText }}
-            </p>
+			<p v-if="typingText && !hasLeftGroup" class="border-base-300 border-t px-4 py-1.5 text-xs italic opacity-70">
+				<span class="loading loading-dots loading-md mr-1"></span>
+				{{ typingText }}
+			</p>
 
-            <div v-if="hasLeftGroup" class="border-base-300 border-t px-4 py-4 text-center">
-                <p class="text-sm font-medium">You have left this Group chat</p>
-                <p class="text-base-content/70 mt-1 text-xs">
-                    You can still read the history. Rejoin is not available yet.
-                </p>
-            </div>
+			<div v-if="hasLeftGroup" class="border-base-300 border-t px-4 py-4 text-center">
+				<p class="text-sm font-medium">You have left this Group chat</p>
+				<p class="text-base-content/70 mt-1 text-xs">
+					You can still read the history. Rejoin is not available yet.
+				</p>
+			</div>
 
-            <MessageInput v-else />
-        </div>
-    </section>
+			<MessageInput v-else />
+		</div>
+	</section>
 </template>

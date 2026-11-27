@@ -46,7 +46,7 @@ it('hides bleep analytics from everyone else', function () {
         ->assertRedirect(route('login'));
 });
 
-it('only lists the analytics action for the author in the post menu', function () {
+it('lists analytics and owner actions for the author in the post menu', function () {
     $author = User::factory()->create();
     $other = User::factory()->create();
     $bleep = Bleep::factory()->create(['user_id' => $author->id]);
@@ -54,7 +54,9 @@ it('only lists the analytics action for the author in the post menu', function (
     $this->actingAs($author)
         ->get(route('post', ['id' => $bleep->id]))
         ->assertSuccessful()
-        ->assertSee(route('bleeps.analytics', ['bleep' => $bleep->id]));
+        ->assertSee(route('bleeps.analytics', ['bleep' => $bleep->id]))
+        ->assertSee('Edit')
+        ->assertSee('Delete');
 
     $this->actingAs($other)
         ->get(route('post', ['id' => $bleep->id]))

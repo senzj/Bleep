@@ -1,7 +1,7 @@
 @auth
     <div
         id="media-upload-tray"
-        class="fixed bottom-4 right-4 z-[85] hidden w-[min(92vw,22rem)]"
+        class="fixed bottom-4 right-4 z-85 hidden w-[min(92vw,22rem)]"
         aria-live="polite"
         aria-label="Background uploads"
         data-media-upload-tray

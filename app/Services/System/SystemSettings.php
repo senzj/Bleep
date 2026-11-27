@@ -85,6 +85,20 @@ class SystemSettings
                 'max' => null,
             ],
 
+            'chat_enabled' => [
+                'label' => 'Chat enabled',
+                'description' => 'Show the Chat tab in navigation. It stays hidden on its own when the server has no Reverb connection.',
+                'group' => 'Features',
+                'type' => 'boolean',
+                'default' => (bool) config('features.chat', true),
+                'env' => 'FEATURE_CHAT_ENABLED',
+                'config' => 'features.chat',
+                'preference' => null,
+                'options' => null,
+                'min' => null,
+                'max' => null,
+            ],
+
             'max_bleep_file_kb' => [
                 'label' => 'Maximum bleep upload (KB)',
                 'description' => 'Largest image, video, or audio file accepted for a bleep or comment.',
