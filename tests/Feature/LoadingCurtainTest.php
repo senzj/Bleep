@@ -24,3 +24,11 @@ it('shows the loading curtain on the home feed', function () {
         ->assertSee('data-curtain-status', false)
         ->assertSee('data-statuses=', false);
 });
+
+it('only reveals the curtain once a real navigation is still loading', function () {
+    $this->get('/')
+        ->assertOk()
+        ->assertSee('bleep.navigation.pending', false)
+        ->assertSee('NAVIGATION_DELAY_MS', false)
+        ->assertDontSee('INITIAL_DELAY_MS', false);
+});

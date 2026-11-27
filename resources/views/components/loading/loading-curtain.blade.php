@@ -79,8 +79,11 @@
     </style>
 @endonce
 
-{{-- Starts hidden: with JS disabled/broken the page stays usable, and fast
-     loads never flash the curtain. JS reveals it only if loading drags on. --}}
+{{-- Starts hidden: with JS disabled/broken the page stays usable. The script
+     reveals it only for real link/form navigations that are still going after
+     a short delay, and carries that state into the destination page so it
+     covers the transition from the very first paint. Fresh loads never flash
+     it on their own. --}}
 <div
     id="{{ $id }}"
     data-loading-curtain
@@ -138,15 +141,40 @@
             };
 
             const HIDDEN_CLASSES = ['opacity-0', 'invisible', 'pointer-events-none'];
-            const INITIAL_DELAY_MS = 120;   // don't flash on fast loads
-            const ROTATE_MS = 900;          // status text cadence
-            const MAX_VISIBLE_MS = 4000;    // safety net for auto-hide
-            const STEPS_PER_LOAD = 4;       // random working steps before the finish text
+            const NAVIGATION_DELAY_MS = 150; // quick navigations never show it
+            const ROTATE_MS = 900;           // status text cadence
+            const MAX_VISIBLE_MS = 15000;    // safety net if a navigation is cancelled
+            const STEPS_PER_LOAD = 4;        // random working steps before the finish text
+            const PENDING_KEY = 'bleep.navigation.pending';
 
             let rotateTimer = null;
             let hideTimer = null;
-            let initialTimer = null;
+            let navTimer = null;
             let index = 0;
+
+            const readPending = () => {
+                try {
+                    return window.sessionStorage.getItem(PENDING_KEY) === '1';
+                } catch {
+                    return false;
+                }
+            };
+
+            const setPending = () => {
+                try {
+                    window.sessionStorage.setItem(PENDING_KEY, '1');
+                } catch {
+                    // Storage disabled: the current page still shows the curtain.
+                }
+            };
+
+            const clearPending = () => {
+                try {
+                    window.sessionStorage.removeItem(PENDING_KEY);
+                } catch {
+                    // Nothing to clear.
+                }
+            };
 
             const stopRotation = () => {
                 window.clearInterval(rotateTimer);
@@ -204,19 +232,24 @@
             };
 
             const hide = () => {
-                window.clearTimeout(initialTimer);
+                window.clearTimeout(navTimer);
                 window.clearTimeout(hideTimer);
                 stopRotation();
+                navTimer = null;
 
                 curtain.classList.add(...HIDDEN_CLASSES);
                 curtain.dataset.state = 'hidden';
                 curtain.setAttribute('aria-hidden', 'true');
+                clearPending();
             };
 
             // Pass `statuses` to show an exact sequence; omit it for the generated one.
-            const show = ({ statuses = null, autoHide = false } = {}) => {
-                window.clearTimeout(initialTimer);
+            const show = ({ statuses = null, autoHide = false, pending = false } = {}) => {
+                window.clearTimeout(navTimer);
                 window.clearTimeout(hideTimer);
+                navTimer = null;
+
+                if (pending) setPending();
 
                 curtain.classList.remove(...HIDDEN_CLASSES);
                 curtain.dataset.state = 'visible';
@@ -229,20 +262,76 @@
                 }
             };
 
-                        window.LoadingCurtain = { show, hide };
+            window.LoadingCurtain = { show, hide };
 
-            // Initial page load: only reveal the curtain if the document is
-            // still parsing after a short delay. If the script runs after
-            // DOMContentLoaded (e.g. injected by SPA-style navigation), the
-            // page is already usable and there is nothing to show.
+            // A navigation already started on the previous page: keep the
+            // curtain visible from the very first paint and hide it only when
+            // this document is ready. A fresh load never shows it on its own,
+            // which removes the old "content, curtain, content" flash.
+            if (readPending()) {
+                if (document.readyState === 'loading') {
+                    show();
+                } else {
+                    clearPending();
+                }
+            }
+
             if (document.readyState === 'loading') {
-                initialTimer = window.setTimeout(() => show({ autoHide: true }), INITIAL_DELAY_MS);
                 document.addEventListener('DOMContentLoaded', hide, { once: true });
             }
 
-            // Back/forward cache restore: make sure we don't resurrect a visible curtain.
+            // Back/forward cache restore: never resurrect a visible curtain.
             window.addEventListener('pageshow', (event) => {
                 if (event.persisted) hide();
+            });
+
+            const navigableAnchor = (anchor) => {
+                if (anchor.target && anchor.target !== '_self') return false;
+                if (anchor.hasAttribute('download')) return false;
+                if (anchor.dataset.loadingCurtain === 'false') return false;
+
+                const href = anchor.getAttribute('href');
+                if (!href || href.startsWith('#')) return false;
+                if (/^(mailto:|tel:|javascript:)/i.test(href)) return false;
+
+                const url = new URL(anchor.href, window.location.href);
+                if (url.origin !== window.location.origin) return false;
+                if (url.href === window.location.href) return false;
+
+                return true;
+            };
+
+            // Wait briefly before covering the page: fast loads finish before
+            // the timer fires, so only genuinely slow navigations show it.
+            const scheduleCurtain = () => {
+                window.clearTimeout(navTimer);
+                navTimer = window.setTimeout(() => {
+                    navTimer = null;
+                    show({ autoHide: true, pending: true });
+                }, NAVIGATION_DELAY_MS);
+            };
+
+            const isModifiedClick = (event) =>
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey;
+
+            document.addEventListener('click', (event) => {
+                if (isModifiedClick(event)) return;
+
+                const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
+                if (!anchor) return;
+
+                // Let other click handlers (same-route guard, confirms) run
+                // before deciding the navigation is real.
+                window.setTimeout(() => {
+                    if (event.defaultPrevented) return;
+                    if (!navigableAnchor(anchor)) return;
+
+                    scheduleCurtain();
+                }, 0);
             });
 
             // Keep the overlay up while an opted-in form is being processed.
@@ -255,9 +344,9 @@
                 show({
                     statuses: [form.dataset.loadingCurtainTrigger || 'Loading'],
                     autoHide: false,
+                    pending: true,
                 });
             });
-
         })();
     </script>
 @endonce
