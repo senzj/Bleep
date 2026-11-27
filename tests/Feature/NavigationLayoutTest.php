@@ -242,6 +242,24 @@ it('shows the admin announcement on signed-in pages too', function () {
         ->assertSee('alert-info', false);
 });
 
+it('hides a dismissed announcement before it paints', function () {
+    SystemSettings::update([
+        'announcement_enabled' => true,
+        'announcement_message' => 'Read this before it vanishes.',
+    ]);
+
+    $body = $this->get('/')->assertSuccessful()->getContent();
+
+    $guard = strpos($body, 'announcement-dismissed-');
+    $banner = strpos($body, 'data-announcement="admin"');
+
+    expect($guard)->not->toBeFalse()
+        ->and($banner)->not->toBeFalse()
+        ->and($guard)->toBeLessThan($banner)
+        ->and($body)->toContain('bleep.announcement.')
+        ->and($body)->toContain('data-announcement-key="admin-'.md5('Read this before it vanishes.').'"', false);
+});
+
 it('gives chat the whole viewport and keeps a menu button on the chat list', function () {
     $user = User::factory()->create();
 
