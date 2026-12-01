@@ -3,20 +3,26 @@
 import { isVideoSourceLoaded, loadVideoSource } from './source.js';
 
 let videoObserver = null;
-const AUTOPLAY_ENABLED = document.body?.dataset?.autoplayVideos !== '0';
 const RESUME_MEDIA_ON_VIEW = document.body?.dataset?.resumeMediaOnView === '1';
 
-/** Pausing for layout/autoplay reasons is not the viewer choosing to pause. */
-export function pauseProgrammatically(media) {
-    if (!media || media.paused) return;
+const autoplayEnabled = () => document.body?.dataset?.autoplayVideos !== '0';
 
-    media.dataset.policyPause = '1';
-    media.pause();
-}
+const mostlyInViewport = (el) => {
+    const rect = el.getBoundingClientRect();
+    const visible = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
+
+    return rect.height > 0 && visible / rect.height >= 0.5;
+};
+
+window.addEventListener('preference:updated', (event) => {
+    if (event.detail?.key !== 'autoplay_videos') return;
+
+    document.body.dataset.autoplayVideos = event.detail.value ? '1' : '0';
+});
 
 /** Muted autoplay (browser policy), unless the viewer deliberately paused. */
 function tryAutoplay(video) {
-    if (!AUTOPLAY_ENABLED) return;
+    if (!autoplayEnabled()) return;
 
     // Double safety
     if (video.hasAttribute('data-no-autoplay')) return;
@@ -39,36 +45,39 @@ function tryAutoplay(video) {
 }
 
 export function createVideoObserver() {
-    if (!AUTOPLAY_ENABLED) return null;
     if (videoObserver) return videoObserver;
 
-    videoObserver = new IntersectionObserver((entries) => {
+    const skip = (video) =>
+        video.hasAttribute('data-no-autoplay') || video.closest('[data-mini-promoted]');
+
+    // Preloads sources shortly before a video scrolls into view.
+    const loader = new IntersectionObserver((entries) => {
+        entries.forEach(({ target: video, isIntersecting }) => {
+            if (skip(video) || !isIntersecting) return;
+
+            if (!isVideoSourceLoaded(video)) loadVideoSource(video);
+        });
+    }, { rootMargin: '200px 0px' });
+
+    // Autoplay and pause decisions use the real viewport.
+    const player = new IntersectionObserver((entries) => {
         entries.forEach((entry) => {
             const video = entry.target;
 
-            // Skip comment videos entirely
-            if (video.hasAttribute('data-no-autoplay')) {
-                return;
-            }
-
-            // A promoted mini player is fixed on screen; its visibility is no
-            // longer a signal for the feed's autoplay behaviour.
-            if (video.closest('[data-mini-promoted]')) {
-                return;
-            }
+            if (skip(video)) return;
 
             if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
-                if (!isVideoSourceLoaded(video)) {
-                    loadVideoSource(video);
-                }
+                if (!autoplayEnabled()) return;
+
+                if (!isVideoSourceLoaded(video)) loadVideoSource(video);
 
                 if (video.readyState >= 1) {
                     tryAutoplay(video);
                 } else {
                     video.addEventListener(
                         'loadedmetadata',
-                        () => tryAutoplay(video),
-                        { once: true }
+                        () => mostlyInViewport(video) && tryAutoplay(video),
+                        { once: true },
                     );
                 }
             } else if (!entry.isIntersecting) {
@@ -79,10 +88,19 @@ export function createVideoObserver() {
                 }
             }
         });
-    }, {
-        threshold: [0, 0.5, 1.0],
-        rootMargin: '0px',
-    });
+    }, { threshold: [0, 0.5, 1.0] });
+
+    // Same observe/unobserve API as before, so the other files don't change.
+    videoObserver = {
+        observe(video) {
+            loader.observe(video);
+            player.observe(video);
+        },
+        unobserve(video) {
+            loader.unobserve(video);
+            player.unobserve(video);
+        },
+    };
 
     return videoObserver;
 }
@@ -123,6 +141,14 @@ export function pauseAllVideos(container = document) {
             syncObservation(video);
         }
     });
+}
+
+/** Pausing for layout/autoplay reasons is not the viewer choosing to pause. */
+export function pauseProgrammatically(media) {
+    if (!media || media.paused) return;
+
+    media.dataset.policyPause = '1';
+    media.pause();
 }
 
 /** play/pause listeners that implement the single-player + user-pause rules. */

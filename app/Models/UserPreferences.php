@@ -28,6 +28,7 @@ class UserPreferences extends Model
         'media_downloads',
         'resume_media_on_view',
         'remember_media_position',
+        'autoplay_videos',
 
         // notifications
         'recieve_notification_sound',
@@ -75,6 +76,7 @@ class UserPreferences extends Model
         'media_downloads' => 'boolean',
         'resume_media_on_view' => 'boolean',
         'remember_media_position' => 'boolean',
+        'autoplay_videos' => 'boolean',
 
         'recieve_notification_sound' => 'string',
         'send_notification_sound' => 'string',
@@ -128,6 +130,7 @@ class UserPreferences extends Model
             'media_downloads' => false,
             'resume_media_on_view' => false,
             'remember_media_position' => true,
+            'autoplay_videos' => false,
 
             // notifications
             'recieve_notification_sound' => '/sounds/notifications/marimba-bloop-1.mp3',

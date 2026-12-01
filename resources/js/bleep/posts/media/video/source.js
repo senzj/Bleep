@@ -16,6 +16,7 @@ export function loadVideoSource(video) {
             source.removeAttribute('data-src');
             source.removeAttribute('data-media-src');
             video.load();
+            window.clearMediaPending?.(video);
             return true; // Source was loaded
         }
     }

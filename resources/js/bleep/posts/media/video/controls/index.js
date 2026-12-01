@@ -17,9 +17,10 @@ import { timeline } from './timeline.js';
 import { volume } from './volume.js';
 import { settings } from './settings.js';
 import { fullscreen } from './fullscreen.js';
+import { buffering } from './buffering.js';
 
 // Visual order, left to right. (The settings menu is absolutely positioned.)
-const CONTROLS = [playback, timeline, volume, settings, fullscreen];
+const CONTROLS = [playback, timeline, volume, settings, fullscreen, buffering];
 
 export function attachCustomVideoControls(video, { viewer = false } = {}) {
     if (video.dataset.customControls === '1') return;

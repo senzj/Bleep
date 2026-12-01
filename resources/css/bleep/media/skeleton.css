@@ -1,0 +1,24 @@
+/* Placeholder shown while an image or video is still being fetched. daisyUI's
+   `.skeleton` supplies the shimmer; it is only visible while the tile still
+   carries `.media-pending`, which lazyload removes once a frame is available. */
+.media-pending {
+    background-color: var(--color-base-200);
+}
+
+.media-skeleton {
+    display: none;
+}
+
+.media-pending .media-skeleton {
+    display: block;
+}
+
+/* A single tile is sized by its media, so until the file arrives it has no
+   width and paints as a thin sliver. Give the skeleton a full-width box. */
+.media-single:has(.media-pending) {
+    width: 100%;
+}
+
+.media-single:has(.media-pending) .media-pending {
+    width: 100%;
+}

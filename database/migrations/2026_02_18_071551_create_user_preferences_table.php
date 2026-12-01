@@ -63,8 +63,7 @@ return new class extends Migration
             $table->boolean('media_downloads')->default(false);
             $table->boolean('resume_media_on_view')->default(false);
             $table->boolean('remember_media_position')->default(true);
-
-            $table->boolean('autoplay_media')->default(false);
+            $table->boolean('autoplay_videos')->default(false);
 
             $table->timestamps();
 

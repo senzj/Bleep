@@ -22,23 +22,34 @@ export const settings = {
                 <span data-video-speed-value class="bleep-video-menu__value">1&times;</span>
                 <i data-lucide="chevron-down" class="bleep-video-menu__chevron h-4 w-4"></i>
             </button>
+
             <div data-video-speeds class="bleep-video-menu__speeds hidden" role="group" aria-label="Playback speed">
                 ${SPEEDS.map((s) => `<button type="button" data-video-speed="${s}" class="bleep-video-menu__speed" role="menuitemradio" aria-checked="false">${s}&times;</button>`).join('')}
             </div>
+
             <div class="bleep-video-menu__divider"></div>
             <button type="button" data-video-loop class="bleep-video-menu__item" role="menuitemcheckbox" aria-checked="false">
                 <i data-lucide="repeat" class="h-4 w-4"></i>
                 <span>Loop video</span>
                 <i data-lucide="check" class="bleep-video-menu__check hidden h-4 w-4"></i>
             </button>
+
+            <button type="button" data-video-autoplay class="bleep-video-menu__item hidden" role="menuitemcheckbox" aria-checked="false">
+                <i data-lucide="play" class="h-4 w-4"></i>
+                <span>Autoplay videos</span>
+                <i data-lucide="check" class="bleep-video-menu__check hidden h-4 w-4"></i>
+            </button>
+
             <a data-video-download data-media-download class="bleep-video-menu__item hidden" role="menuitem" download>
                 <i data-lucide="download" class="h-4 w-4"></i>
                 <span>Download</span>
             </a>
+
             <button type="button" data-video-pip class="bleep-video-menu__item" role="menuitem">
                 <i data-lucide="picture-in-picture" class="h-4 w-4"></i>
                 <span>Picture in picture</span>
             </button>
+
             <button type="button" data-video-fullscreen-menu class="bleep-video-menu__item${viewer ? ' hidden' : ''}" role="menuitem">
                 <i data-lucide="maximize" class="h-4 w-4"></i>
                 <span>Fullscreen</span>
@@ -59,6 +70,8 @@ export const settings = {
         const downloadLink = menu?.querySelector('[data-video-download]');
         const pipBtn = menu?.querySelector('[data-video-pip]');
         const fullscreenMenuBtn = menu?.querySelector('[data-video-fullscreen-menu]');
+        const autoplayBtn = menu?.querySelector('[data-video-autoplay]');
+        const autoplayCheck = autoplayBtn?.querySelector('.bleep-video-menu__check');
 
         // The speed list is a drawer that opens under its row, so the main menu
         // stays short enough for small inline players.
@@ -117,8 +130,23 @@ export const settings = {
         const syncSettingsMenu = () => {
             syncSpeed();
             syncLoop();
+            syncAutoplay();
             syncDownload();
             syncPip();
+        };
+
+        const autoplayOn = () => document.body.dataset.autoplayVideos !== '0';
+
+        const syncAutoplay = () => {
+            if (!autoplayBtn) return;
+
+            const on = autoplayOn();
+
+            // Saved to the account, so it is only offered to signed-in users.
+            autoplayBtn.classList.toggle('hidden', document.body.dataset.authenticated !== '1');
+            autoplayBtn.setAttribute('aria-checked', on ? 'true' : 'false');
+            autoplayBtn.classList.toggle('is-active', on);
+            autoplayCheck?.classList.toggle('hidden', !on);
         };
 
         const toggleSettings = (open = menu?.classList.contains('hidden')) => {
@@ -162,8 +190,41 @@ export const settings = {
         });
 
         loopBtn?.addEventListener('click', () => {
-            video.loop = !video.loop;
-            syncLoop();
+                    video.loop = !video.loop;
+                    syncLoop();
+                });
+
+                autoplayBtn?.addEventListener('click', async () => {
+            const next = !autoplayOn();
+
+            document.body.dataset.autoplayVideos = next ? '1' : '0';
+            syncAutoplay();
+
+            try {
+                const response = await fetch('/api/preferences/update', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify({ key: 'autoplay_videos', value: next }),
+                });
+
+                if (!(await response.json()).success) throw new Error('rejected');
+
+                window.dispatchEvent(new CustomEvent('preference:updated', {
+                    detail: { key: 'autoplay_videos', value: next },
+                }));
+            } catch {
+                document.body.dataset.autoplayVideos = next ? '0' : '1'; // revert
+                syncAutoplay();
+            }
+        });
+
+        // Keep the check mark right if the setting changes elsewhere.
+        window.addEventListener('preference:updated', (event) => {
+            if (event.detail?.key === 'autoplay_videos') syncAutoplay();
         });
 
         pipBtn?.addEventListener('click', () => {

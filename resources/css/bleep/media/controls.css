@@ -1,0 +1,54 @@
+/* Small control cluster (mini player / loop buttons) on media tiles. */
+.bleep-media-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.bleep-media-controls--inline {
+    margin-left: 0.125rem;
+}
+
+.bleep-media-controls--overlay {
+    position: absolute;
+    top: 0.4rem;
+    right: 0.4rem;
+    z-index: 20;
+    padding: 0.15rem;
+    border-radius: 9999px;
+    background: rgb(0 0 0 / 0.45);
+    backdrop-filter: blur(6px);
+    opacity: 1;
+    transition: opacity 0.15s ease;
+}
+
+@media (min-width: 768px) {
+    .bleep-media-controls--overlay {
+        opacity: 0;
+    }
+
+    .group:hover .bleep-media-controls--overlay,
+    .group:focus-within .bleep-media-controls--overlay {
+        opacity: 1;
+    }
+}
+
+.bleep-media-control {
+    min-height: 1.5rem;
+    height: 1.5rem;
+    width: 1.5rem;
+}
+
+.bleep-media-controls--overlay .bleep-media-control {
+    color: #fff;
+}
+
+.bleep-media-controls--overlay .bleep-media-control:hover,
+.bleep-media-controls--overlay .bleep-media-control.is-active {
+    color: #fff;
+    background: rgb(255 255 255 / 0.18);
+}
+
+.bleep-media-controls--inline .bleep-media-control.is-active {
+    color: var(--color-primary);
+}

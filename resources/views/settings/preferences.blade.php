@@ -160,6 +160,15 @@
                         </div>
                     @endif
 
+                    {{-- Autoplay videos --}}
+                    <div class="form-control flex flex-col justify-center border border-base-200 p-3 rounded-lg">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="label-text">Autoplay videos</span>
+                            <input type="checkbox" class="toggle toggle-primary pref-toggle" data-pref="autoplay_videos" {{ $preferences->autoplay_videos ? 'checked' : '' }}>
+                        </div>
+                        <p class="text-sm text-base-content/70">Play videos (muted) as they scroll into view. When off, videos wait for you to press play.</p>
+                    </div>
+
                     {{-- Default Feed Sort --}}
                     <div class="form-control flex flex-col justify-center border border-base-200 p-3 rounded-lg">
                         <div class="flex items-center justify-between mb-2">

@@ -170,7 +170,14 @@
         const io = ensureObserver();
 
         mediaIn(root).forEach((el) => {
-            if (!needsLoading(el) || observed.has(el)) {
+            if (!needsLoading(el)) {
+                // Source was already set elsewhere (e.g. video.js autoplay): just clear the skeleton.
+                clearPendingWhenReady(el);
+
+                return;
+            }
+
+            if (observed.has(el)) {
                 return;
             }
 

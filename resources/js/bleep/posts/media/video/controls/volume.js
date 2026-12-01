@@ -54,7 +54,8 @@ export const volume = {
             toggleBtn?.removeAttribute('aria-expanded');
         }
 
-        // ── State → UI ──────────────────────────────────────────────────────
+        // State: the icon and label reflect the current volume, but the slider is only updated when the user drags it. This avoids a "fighting" effect when the OS
+        // changes the level (e.g., on iOS) while the user is dragging.
         // Re-rendering an SVG on every slider step made the icon flicker or lag
         // while dragging. Only swap it when the icon actually changes.
         let lastIcon = null;
@@ -90,7 +91,7 @@ export const volume = {
             syncUi();
         };
 
-        // ── Open / close ────────────────────────────────────────────────────
+        // Open / close volume panel. The panel is hidden on iOS, where the OS owns the level
         let open = false;
 
         // Capture phase: the bar stops click/pointerdown from bubbling, so a
@@ -126,7 +127,7 @@ export const volume = {
 
         ctx.actions.closeVolume = () => setOpen(false);
 
-        // ── Events ──────────────────────────────────────────────────────────
+        // Events
         toggleBtn?.addEventListener('click', () => {
             if (levelLocked) {
                 toggleMute();
