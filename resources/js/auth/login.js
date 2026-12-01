@@ -1,6 +1,7 @@
 /**
- * Login page interactions: password visibility toggle and remembering the
- * policy consents on this device.
+ * Login page interactions: the password visibility toggle. "Remember me" is a
+ * single checkbox that also carries the policy consent, and the server records
+ * any missing consent timestamps when it is left checked.
  */
 document.addEventListener('DOMContentLoaded', () => {
     const passwordInput = document.getElementById('login_password');
@@ -24,17 +25,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // "Remember me" also re-accepts the policy toggles on this device.
-    const rememberCheckbox = document.getElementById('login_remember');
-    const policyCheckboxes = document.querySelectorAll('form [data-policy-consent]');
-
-    const syncPolicyConsent = () => {
-        if (!rememberCheckbox || !rememberCheckbox.checked) return;
-        policyCheckboxes.forEach((checkbox) => {
-            checkbox.checked = true;
-        });
-    };
-
-    rememberCheckbox?.addEventListener('change', syncPolicyConsent);
-    syncPolicyConsent();
+    // "Remember me" is a single checkbox on this form; it also carries the
+    // policy consent, so the server records missing timestamps when it is on.
 });

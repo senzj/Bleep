@@ -662,28 +662,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showToast(message, type = 'info') {
-        const toast = document.createElement('div');
-        toast.className = `alert alert-${type} fixed top-4 right-4 w-auto max-w-sm shadow-lg z-50 transition-all duration-300 opacity-0 -translate-y-4`;
-        toast.innerHTML = `
-            <i data-lucide="${type === 'error' ? 'alert-circle' : 'info'}" class="w-5 h-5"></i>
-            <span>${message}</span>
-        `;
-
-        document.body.appendChild(toast);
-
-        if (window.lucide) {
-            window.lucide.createIcons();
-        }
-
-        setTimeout(() => {
-            toast.classList.remove('opacity-0', '-translate-y-4');
-            toast.classList.add('opacity-100', 'translate-y-0');
-        }, 10);
-
-        setTimeout(() => {
-            toast.classList.add('opacity-0', 'translate-x-4');
-            setTimeout(() => toast.remove(), 300);
-        }, 3000);
+        window.showToast?.(message, type);
     }
 
     // Ensure timezone before submit
@@ -715,6 +694,71 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('#register-form [data-policy-consent]').forEach((checkbox) => {
         checkbox.addEventListener('change', updateSubmitButton);
     });
+
+    // ── Policy reader modal ────────────────────────────────────────────────
+    const policyModal = document.getElementById('policy-modal');
+
+    if (policyModal) {
+        const scrollArea = policyModal.querySelector('#policy-modal-scroll');
+        const titleEl = policyModal.querySelector('#policy-modal-title');
+        const acceptBtn = policyModal.querySelector('[data-policy-accept]');
+        const hintEl = policyModal.querySelector('[data-policy-hint]');
+        const panels = policyModal.querySelectorAll('[data-policy-panel]');
+        const titles = {
+            terms: 'Terms of Service',
+            privacy: 'Privacy Policy',
+            cookies: 'Cookie Policy',
+        };
+
+        let pendingConsent = null;
+
+        const atEnd = () => scrollArea.scrollHeight - scrollArea.scrollTop - scrollArea.clientHeight <= 8;
+
+        const syncAccept = () => {
+            const done = atEnd();
+
+            acceptBtn.disabled = !done;
+            hintEl.textContent = done ? 'You can accept now.' : 'Scroll to the end to accept.';
+        };
+
+        const openPolicy = (doc, consent) => {
+            panels.forEach((panel) => {
+                panel.classList.toggle('hidden', panel.dataset.policyPanel !== doc);
+            });
+
+            titleEl.textContent = titles[doc] || 'Policy';
+            pendingConsent = consent;
+
+            scrollArea.scrollTop = 0;
+            acceptBtn.disabled = true;
+            hintEl.textContent = 'Scroll to the end to accept.';
+
+            policyModal.showModal();
+            requestAnimationFrame(syncAccept);
+        };
+
+        scrollArea?.addEventListener('scroll', syncAccept, { passive: true });
+
+        acceptBtn?.addEventListener('click', () => {
+            if (acceptBtn.disabled || !pendingConsent) return;
+
+            pendingConsent.checked = true;
+            pendingConsent.dispatchEvent(new Event('change', { bubbles: true }));
+
+            policyModal.close();
+        });
+
+        document.querySelectorAll('[data-policy-open]').forEach((row) => {
+            row.addEventListener('click', (event) => {
+                event.preventDefault();
+
+                const name = row.getAttribute('data-policy-name');
+                const input = document.querySelector(`#register-form input[name="${name}"]`);
+
+                openPolicy(row.getAttribute('data-policy-open'), input);
+            });
+        });
+    }
 
     // Initialize button state on page load
     updateSubmitButton();

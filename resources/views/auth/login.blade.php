@@ -60,23 +60,23 @@
                             @enderror
                         </div>
 
-                        {{-- Remember Me --}}
+                        {{-- One checkbox: staying signed in and accepting the policies.
+                             Checked by default; the member can opt out manually. --}}
                         <div class="form-control mb-4">
-                            <label class="label cursor-pointer justify-start gap-2">
+                            <label class="label cursor-pointer items-start justify-start gap-2">
                                 <input type="checkbox"
                                        id="login_remember"
                                        name="remember"
                                        value="1"
-                                       class="checkbox checkbox-sm"
-                                       {{ old('remember') ? 'checked' : '' }}>
-                                <span class="label-text text-sm">Remember me</span>
+                                       class="checkbox checkbox-sm mt-0.5 shrink-0"
+                                       checked>
+                                <span class="label-text text-xs leading-snug">
+                                    Keep me signed in and accept the
+                                    <a href="{{ route('legal.terms') }}" target="_blank" rel="noopener" class="link link-primary">Terms</a>,
+                                    <a href="{{ route('legal.privacy') }}" target="_blank" rel="noopener" class="link link-primary">Privacy</a> and
+                                    <a href="{{ route('legal.cookies') }}" target="_blank" rel="noopener" class="link link-primary">Cookie</a> policies.
+                                </span>
                             </label>
-                        </div>
-
-                        {{-- Policies + age consent --}}
-                        <div class="mb-4">
-                            <p class="mb-2 text-xs font-semibold text-base-content/80">Policies</p>
-                            <x-auth.consents compact />
                         </div>
 
                         {{-- Submit Button --}}

@@ -1,5 +1,6 @@
 @props([
     'compact' => false,
+    'modal' => false,
 ])
 
 @php
@@ -11,7 +12,8 @@
 @endphp
 
 <div {{ $attributes->merge(['class' => $wrapper]) }} data-policy-consents>
-    <label class="{{ $row }}">
+    <label class="{{ $row }}"
+        @if ($modal) data-policy-open="terms" data-policy-name="accept_terms" @endif>
         <input type="checkbox"
                name="accept_terms"
                value="1"
@@ -20,11 +22,12 @@
                @checked(old('accept_terms'))>
         <span class="{{ $label }}">
             I agree to the
-            <a href="{{ route('legal.terms') }}" target="_blank" rel="noopener" class="link link-primary">Terms of Service</a>.
+            <a href="{{ route('legal.terms') }}" @unless ($modal) target="_blank" rel="noopener" @endunless class="link link-primary">Terms of Service</a>.
         </span>
     </label>
 
-    <label class="{{ $row }}">
+    <label class="{{ $row }}"
+        @if ($modal) data-policy-open="privacy" data-policy-name="accept_privacy" @endif>
         <input type="checkbox"
                name="accept_privacy"
                value="1"
@@ -33,11 +36,12 @@
                @checked(old('accept_privacy'))>
         <span class="{{ $label }}">
             I have read the
-            <a href="{{ route('legal.privacy') }}" target="_blank" rel="noopener" class="link link-primary">Privacy Policy</a>.
+            <a href="{{ route('legal.privacy') }}" @unless ($modal) target="_blank" rel="noopener" @endunless class="link link-primary">Privacy Policy</a>.
         </span>
     </label>
 
-    <label class="{{ $row }}">
+    <label class="{{ $row }}"
+        @if ($modal) data-policy-open="cookies" data-policy-name="accept_cookies" @endif>
         <input type="checkbox"
                name="accept_cookies"
                value="1"
@@ -46,7 +50,7 @@
                @checked(old('accept_cookies'))>
         <span class="{{ $label }}">
             I accept the
-            <a href="{{ route('legal.cookies') }}" target="_blank" rel="noopener" class="link link-primary">Cookie Policy</a>.
+            <a href="{{ route('legal.cookies') }}" @unless ($modal) target="_blank" rel="noopener" @endunless class="link link-primary">Cookie Policy</a>.
         </span>
     </label>
 

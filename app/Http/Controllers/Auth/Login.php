@@ -48,10 +48,15 @@ class Login extends Controller
                 'age_confirmed_at' => 'confirm_age',
             ];
 
+            // The sign-in form merges "remember me" and policy consent into one
+            // checkbox, so checking it records whatever timestamps an older
+            // account is still missing. The legacy named inputs keep working.
             $consentUpdates = [];
 
             foreach ($consentColumns as $column => $input) {
-                if ($request->boolean($input) && $user->{$column} === null) {
+                $accepted = $request->boolean($input) || $remember;
+
+                if ($accepted && $user->{$column} === null) {
                     $consentUpdates[$column] = now();
                 }
             }

@@ -152,10 +152,11 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
-            // Re-authenticating from the "remember me" cookie happens during
-            // ordinary GET page loads, so it must not land in the bell as a new
-            // sign-in. Only a submitted credentials form (POST) counts.
-            if (! request()->isMethod('POST')) {
+            // Session restores also fire Login: a remember-me cookie can be
+            // re-authenticated by any request, including a POST to a protected
+            // endpoint after the session expired. Only the credentials form on
+            // the sign-in route is a real sign-in.
+            if (! request()->isMethod('POST') || ! request()->is('login')) {
                 return;
             }
 

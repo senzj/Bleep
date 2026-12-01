@@ -7,6 +7,7 @@ use App\Models\RememberedDevice;
 use App\Models\User;
 use App\Models\UserPreferences;
 use App\Services\Notifications\NotificationPresenter;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -37,6 +38,20 @@ it('notifies the owner about a new sign-in with the device and address', functio
     expect($payload['title'])->toBe('New sign-in to your account')
         ->and($payload['body'])->toContain('Windows · Chrome')
         ->and($payload['body'])->toContain('IP 127.0.0.1');
+});
+
+it('does not alert when a session is restored outside the sign-in form', function () {
+    $user = User::factory()->create();
+
+    // A remember-me cookie re-authenticates during ordinary page loads, and a
+    // stale session can be restored by any POST. Neither is a new sign-in.
+    $this->get('/');
+    event(new Login('web', $user, true));
+
+    $this->post('/bleeps', ['message' => 'Session restore should not alert']);
+    event(new Login('web', $user, false));
+
+    expect(securityNotification(NotificationType::SignedIn))->toBeNull();
 });
 
 it('notifies the owner when their account signs out', function () {

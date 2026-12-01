@@ -31,13 +31,12 @@
                             <div class="flex flex-col items-center gap-4">
                                 <div class="relative group cursor-pointer" onclick="document.getElementById('profile_picture_input').click()">
                                     <div class="avatar">
-                                        <div class="w-32 rounded-full transition-all duration-300 hover:scale-105 border border-base-300 overflow-hidden shadow-md">
+                                        <div class="size-32 aspect-square rounded-full transition-all duration-300 hover:scale-105 border border-base-300 overflow-hidden shadow-md">
                                             <img id="profile_picture_preview"
-                                                src=""
                                                 alt="Profile Preview"
-                                                class="hidden w-full h-full rounded-full object-cover" />
+                                                class="hidden size-full rounded-full object-cover" />
                                             <div id="default_avatar"
-                                                class="flex items-center justify-center h-full w-full bg-base-300 rounded-full">
+                                                class="flex items-center justify-center size-full bg-base-300 rounded-full">
                                                 <i data-lucide="user" class="w-16 h-16 text-base-content/50"></i>
                                             </div>
                                         </div>
@@ -277,7 +276,7 @@
                                     {{-- Policies + age consent --}}
                                     <div class="mt-6">
                                         <h3 class="mb-2 text-sm font-semibold">Before you join</h3>
-                                        <x-auth.consents />
+                                        <x-auth.consents modal />
                                         @if ($errors->has('accept_terms') || $errors->has('accept_privacy') || $errors->has('accept_cookies') || $errors->has('confirm_age'))
                                             <p class="mt-2 text-xs text-error">
                                                 Please accept the Terms, Privacy Policy and Cookie Policy and confirm your age to continue.
@@ -314,5 +313,8 @@
 
     {{-- Cropper Modal --}}
     <x-modals.profile.crop />
+
+    {{-- Policy reader opened by the consent checkboxes --}}
+    <x-auth.policy-modal />
 
 </x-layout>
