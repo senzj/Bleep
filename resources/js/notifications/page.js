@@ -58,7 +58,11 @@ function initInbox(container) {
             return;
         }
 
-        window.dispatchEvent(new CustomEvent('notifications:unread-sync', {
+        document.dispatchEvent(new CustomEvent('notifications:unread-sync', {
+            detail: { count: value },
+        }));
+
+        document.dispatchEvent(new CustomEvent('notifications:unread-updated', {
             detail: { count: value },
         }));
     };
@@ -240,6 +244,14 @@ function initInbox(container) {
 
         if (emptyNote) {
             emptyNote.hidden = rows.length > 0 || Boolean(item.body);
+        }
+
+        const actorLink = node.querySelector('[data-row-actor-link]');
+
+        if (actorLink && item.actor?.url) {
+            actorLink.href = item.actor.url;
+            actorLink.textContent = `View @${item.actor.username || item.actor.dname}`;
+            actorLink.hidden = false;
         }
 
         const action = node.querySelector('[data-row-action]');

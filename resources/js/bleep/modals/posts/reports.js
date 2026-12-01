@@ -15,19 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ── Toast
     function showToast(success, message) {
-        const existing = document.querySelector('.report-toast-dynamic');
-        existing?.remove();
-
-        const wrap = document.createElement('div');
-        wrap.className = 'toast toast-top toast-center z-[200] report-toast-dynamic';
-        wrap.innerHTML = `
-            <div class="alert ${success ? 'alert-success' : 'alert-error'} shadow-lg max-w-sm gap-3">
-                <i data-lucide="${success ? 'heart-handshake' : 'alert-triangle'}" class="w-5 h-5 shrink-0"></i>
-                <span class="text-sm font-medium">${message}</span>
-            </div>`;
-        document.body.appendChild(wrap);
-        window.lucide?.createIcons?.();
-        setTimeout(() => wrap.remove(), 4500);
+        window.showToast?.(message, success ? 'success' : 'error');
     }
 
     // ── Reset

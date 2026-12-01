@@ -468,7 +468,8 @@ class BleepController extends Controller
     }
 
     /**
-     * Enforce the audio-only and four-file limits across new and existing media.
+     * Enforce the audio-only, four-video and nine-file limits across new and
+     * existing media.
      *
      * @param  array<int, string>  $newTypes
      * @param  array<int, string>  $existingTypes
@@ -477,7 +478,14 @@ class BleepController extends Controller
     {
         $allTypes = array_merge($existingTypes, $newTypes);
         $audioCount = count(array_filter($allTypes, fn (string $type) => $type === 'audio'));
+        $videoCount = count(array_filter($allTypes, fn (string $type) => $type === 'video'));
         $total = count($allTypes);
+
+        if ($videoCount > 4) {
+            throw ValidationException::withMessages([
+                'media' => ['You can upload up to 4 videos per bleep.'],
+            ]);
+        }
 
         if ($audioCount > 0 && $total > 1) {
             throw ValidationException::withMessages([

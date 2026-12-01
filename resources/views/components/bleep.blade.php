@@ -18,10 +18,9 @@
     $isAnonymous = (bool) $bleep->is_anonymous;
     $isNsfw = (bool) $bleep->is_nsfw;
 
-    // Visitors only meet NSFW posts through the dedicated post page, where a
-    // blocking warning explains what they are about to open. The feed skips
-    // the card instead of showing an in-card banner.
-    $hideNsfwFromGuestFeed = $isNsfw && ! Auth::check() && ! request()->routeIs('post');
+    // NSFW content is available to everyone, including visitors. The card
+    // still renders its normal cover so the choice to reveal stays explicit.
+    $hideNsfwFromGuestFeed = false;
 
     if ($isAnonymous) {
         $viewerSeed = auth()->check() ? auth()->id() : request()->session()->getId();
@@ -288,7 +287,7 @@
 
                         {{-- Deferred NSFW Content --}}
                         <div class="nsfw-content hidden mt-3" data-bleep-id="{{ $bleep->id }}" data-bleep-message="{{ e($bleep->message) }}">
-                            <p class="nsfw-message text-base leading-relaxed text-base-content mb-3"></p>
+                            <p class="nsfw-message whitespace-pre-line wrap-break-word text-base leading-relaxed text-base-content mb-3"></p>
                             @if($hasMedia)
                                 @include('components.bleepsmedia', ['mediaItems' => $mediaItems, 'isNsfw' => true])
                             @endif

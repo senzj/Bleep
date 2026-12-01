@@ -277,7 +277,7 @@ const handleCancel = () => {
             class="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-primary bg-base-100/90 text-primary"
         >
             <LucideIcon name="upload-cloud" size="22" />
-            <span class="text-xs font-semibold">Drop to attach a file</span>
+            <span class="text-xs font-semibold">Drag &amp; drop here to upload media</span>
         </div>
 
         <!-- Media Preview -->

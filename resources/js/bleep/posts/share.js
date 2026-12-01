@@ -89,27 +89,7 @@ const openShareModal = (bleepId) => {
     };
 
     const showToast = (text, type = 'success') => {
-        const t = document.createElement('div');
-        t.textContent = text;
-        const bgColor = type === 'error' ? '#DC2626' : '#111827';
-        Object.assign(t.style, {
-            position: 'fixed',
-            right: '16px',
-            bottom: '16px',
-            padding: '8px 12px',
-            background: bgColor,
-            color: '#fff',
-            borderRadius: '8px',
-            zIndex: 9999,
-            fontSize: '13px',
-            boxShadow: '0 10px 30px rgba(17,24,39,0.20)',
-            transition: 'opacity 0.25s ease',
-        });
-        document.body.appendChild(t);
-        setTimeout(() => {
-            t.style.opacity = '0';
-            setTimeout(() => t.remove(), 250);
-        }, 1800);
+        window.showToast?.(text, type);
     };
 
     // The platform row slides instead of wrapping, so the dialog stays compact

@@ -104,10 +104,9 @@
             $username = "@" . ($bleep->user->username ?? 'Unknown');
         }
 
-        // Signed-in members browse the post with its normal NSFW cover. Only
-        // visitors have to clear an age check, and it overlays the post instead
-        // of pushing the page down.
-        $showNsfwAgeGate = (bool) $bleep->is_nsfw && ! Auth::check();
+        // NSFW content is available to everyone, visitors included. The post
+        // keeps its normal NSFW cover; there is no blocking age gate.
+        $showNsfwAgeGate = false;
     @endphp
 
     <x-slot:title>{{ $displayName ?? 'Unknown' }}'s Bleep | {{ $bleep->message ?? '' }}</x-slot:title>

@@ -33,11 +33,13 @@ class NotificationPresenter
                 'username' => $notification->actor->username,
                 'dname' => $notification->actor->dname,
                 'profile_picture_url' => $notification->actor->profile_picture_url,
+                'url' => route('user.profile', $notification->actor->username),
             ]
             : null;
 
-        $navigable = $notification->url !== null
-            && $notification->url !== route('notifications.index');
+        $url = self::relativeUrl($notification->url);
+        $navigable = $url !== null
+            && $url !== self::relativeUrl(route('notifications.index'));
 
         return [
             'id' => $notification->id,
@@ -51,7 +53,7 @@ class NotificationPresenter
             'title' => self::title($notification, $actorName, $data),
             'body' => self::body($notification, $data),
             'details' => self::details($notification, $data),
-            'url' => $notification->url,
+            'url' => $url,
             'action_label' => $navigable ? self::actionLabel($notification->type) : null,
             'requires_navigation' => $navigable,
             'group_count' => $notification->group_count,
@@ -129,6 +131,30 @@ class NotificationPresenter
         ];
 
         return $rows;
+    }
+
+    /**
+     * Notification destinations are stored as absolute URLs when the row is
+     * created, which bakes in whatever host the actor was using (127.0.0.1,
+     * a LAN address, the public domain). Returning only the path lets every
+     * recipient open the link on the host they are already browsing.
+     */
+    private static function relativeUrl(?string $url): ?string
+    {
+        if ($url === null || $url === '') {
+            return $url;
+        }
+
+        $parts = parse_url($url);
+
+        if ($parts === false || ! isset($parts['host'])) {
+            return $url;
+        }
+
+        $path = $parts['path'] ?? '/';
+        $query = isset($parts['query']) ? '?'.$parts['query'] : '';
+
+        return $path.$query;
     }
 
     private static function actionLabel(NotificationType $type): string

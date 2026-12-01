@@ -22,33 +22,7 @@ function setIconState(btn, checked, onClasses = ['bg-primary', 'text-white', 'sh
 }
 
 function showToast(message, type = 'info') {
-    if (!message) return;
-
-    const toast = document.createElement('div');
-    toast.className = 'toast toast-top toast-center z-100';
-
-    const alertClass = type === 'error'
-        ? 'alert-error'
-        : (type === 'warning' ? 'alert-warning' : 'alert-info');
-    const icon = type === 'error' || type === 'warning' ? 'circle-alert' : 'info';
-
-    toast.innerHTML = `
-        <div class="alert ${alertClass}">
-            <i data-lucide="${icon}" class="h-6 w-6 shrink-0 stroke-current"></i>
-            <span></span>
-        </div>
-    `;
-    toast.querySelector('span').textContent = message;
-
-    document.body.appendChild(toast);
-
-    if (window.createLucideIcons) {
-        window.createLucideIcons();
-    } else if (window.lucide) {
-        window.lucide.createIcons();
-    }
-
-    setTimeout(() => toast.remove(), 3000);
+    window.showToast?.(message, type);
 }
 
 // Anonymous toggle (legacy indicator + icon button)
@@ -170,6 +144,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         return isAudioMime || isAudioExt;
     }
+
+    const isVideoFile = (file) => file.type.startsWith('video/');
 
     const isChunkedFile = (file) => Boolean(window.MediaUploadManager?.isChunkedFile?.(file));
     const chunkedSelectedFiles = () => selectedFiles.filter((file) => isChunkedFile(file));
@@ -374,7 +350,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Remove button
             const removeBtn = document.createElement('button');
             removeBtn.type = 'button';
-            removeBtn.className = 'absolute right-1 top-1 btn btn-circle btn-xs btn-error opacity-0 group-hover:opacity-100 transition-opacity';
+            removeBtn.className = 'absolute right-1 top-1 btn btn-circle btn-xs btn-error opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity';
             removeBtn.setAttribute('aria-label', `Remove ${file.name}`);
             removeBtn.innerHTML = '<i data-lucide="x" class="w-3 h-3"></i>';
             removeBtn.addEventListener('click', (event) => {
@@ -466,6 +442,16 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
+        if (merged.filter(isVideoFile).length > 4) {
+            showToast('You can upload up to 4 videos per bleep.', 'warning');
+            selectedFiles = [];
+            syncFileInput();
+            mediaPreviewGrid.innerHTML = '';
+            mediaPreviewGrid.dataset.audioSelected = 'false';
+            updateMediaCount(0, false);
+            return;
+        }
+
         const isAudio    = audioFiles.length === 1;
         const maxAllowed = isAudio ? 1 : 9;
 
@@ -524,6 +510,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const otherFiles = merged.filter((f) => !isAudioFile(f));
 
         if (audioFiles.length > 1 || (audioFiles.length === 1 && otherFiles.length)) {
+            return;
+        }
+
+        if (merged.filter(isVideoFile).length > 4) {
             return;
         }
 

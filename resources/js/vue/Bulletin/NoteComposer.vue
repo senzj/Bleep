@@ -494,7 +494,7 @@ onBeforeUnmount(() => {
                 v-if="dragActive"
                 class="pointer-events-none absolute inset-1 z-30 flex flex-col items-center justify-center gap-1 rounded-box border-2 border-dashed border-primary bg-base-100/90 text-primary"
             >
-                <span class="text-xs font-semibold">Drop to attach media</span>
+                <span class="text-xs font-semibold">Drag &amp; drop here to upload media</span>
             </div>
 
             <div class="flex min-w-0 items-start justify-between gap-3">

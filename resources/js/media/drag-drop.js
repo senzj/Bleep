@@ -51,15 +51,32 @@ const isFileDrag = (event) => Array.from(event?.dataTransfer?.types || []).inclu
  * @param {{ accept?: string, activeClass?: string }} [options]
  * @returns {() => void}
  */
-export function attachDropZone(zone, onFiles, { accept = '', activeClass = 'file-drop-active' } = {}) {
+export function attachDropZone(zone, onFiles, {
+    accept = '',
+    activeClass = 'file-drop-active',
+    hint = 'Drag & drop here to upload media',
+} = {}) {
     if (!zone || typeof onFiles !== 'function') return () => {};
 
     let depth = 0;
+    let hintEl = null;
 
-    const show = () => zone.classList.add(activeClass);
+    const show = () => {
+        zone.classList.add(activeClass);
+
+        if (hint && !hintEl) {
+            hintEl = document.createElement('div');
+            hintEl.className = 'file-drop-hint';
+            hintEl.textContent = hint;
+            zone.appendChild(hintEl);
+        }
+    };
+
     const hide = () => {
         depth = 0;
         zone.classList.remove(activeClass);
+        hintEl?.remove();
+        hintEl = null;
     };
 
     const onDragEnter = (event) => {
@@ -79,7 +96,7 @@ export function attachDropZone(zone, onFiles, { accept = '', activeClass = 'file
     const onDragLeave = (event) => {
         if (!isFileDrag(event)) return;
         depth = Math.max(0, depth - 1);
-        if (depth === 0) zone.classList.remove(activeClass);
+        if (depth === 0) hide();
     };
 
     const onDrop = (event) => {

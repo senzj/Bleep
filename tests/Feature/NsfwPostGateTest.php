@@ -4,27 +4,22 @@ use App\Models\Bleep;
 use App\Models\User;
 
 /**
- * Only visitors clear an age check. Signed-in members see the post with its
- * normal NSFW cover, whatever their blur preferences are.
+ * NSFW content is available to everyone. Visitors get the same post surface as
+ * members, with the normal NSFW cover instead of a blocking age check.
  */
-it('shows the age gate to guests on an NSFW post page', function () {
+it('shows NSFW posts to guests without an age gate', function () {
     $bleep = Bleep::factory()->nsfw()->create([
         'is_anonymous' => false,
     ]);
 
-    $response = $this->get("/bleeps/{$bleep->id}")
+    $this->get("/bleeps/{$bleep->id}")
         ->assertOk()
-        ->assertSee('data-nsfw-age-gate', false)
-        ->assertSee('Sensitive content warning')
-        ->assertSee('at your own risk')
-        ->assertSee('fixed inset-0', false)
-        ->assertSee('data-nsfw-age-content', false)
-        ->assertSee('I understand and want to proceed');
-
-    expect($response->getContent())->toContain('hidden space-y-4');
+        ->assertDontSee('data-nsfw-age-gate', false)
+        ->assertDontSee('Sensitive content warning')
+        ->assertSee('data-bleep-card="'.$bleep->id.'"', false);
 });
 
-it('hides NSFW cards from the guest feed', function () {
+it('shows NSFW cards in the guest feed', function () {
     $bleep = Bleep::factory()->nsfw()->create([
         'message' => 'Guest feed NSFW card',
         'is_anonymous' => false,
@@ -32,8 +27,7 @@ it('hides NSFW cards from the guest feed', function () {
 
     $this->get('/')
         ->assertOk()
-        ->assertDontSee('Guest feed NSFW card')
-        ->assertDontSee('data-bleep-card="'.$bleep->id.'"', false);
+        ->assertSee('data-bleep-card="'.$bleep->id.'"', false);
 });
 
 it('shows NSFW cards to members who opted in', function () {

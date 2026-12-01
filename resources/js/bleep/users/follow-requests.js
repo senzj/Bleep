@@ -3,28 +3,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
 
     function showToast(message, type = 'success') {
-        if (!message) return;
-
-        const toast = document.createElement('div');
-        toast.className = 'toast toast-top toast-center z-100';
-
-        const alertClass = type === 'error' ? 'alert-error' : 'alert-success';
-        const icon = type === 'error' ? 'circle-alert' : 'check-circle';
-
-        toast.innerHTML = `
-            <div class="alert ${alertClass}">
-                <i data-lucide="${icon}" class="h-6 w-6 shrink-0 stroke-current"></i>
-                <span>${message}</span>
-            </div>
-        `;
-
-        document.body.appendChild(toast);
-
-        if (window.lucide && typeof window.lucide.createIcons === 'function') {
-            window.lucide.createIcons();
-        }
-
-        setTimeout(() => toast.remove(), 2500);
+        window.showToast?.(message, type);
     }
 
     function renderFollowBackButton(card) {
