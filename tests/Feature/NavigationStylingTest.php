@@ -1,13 +1,15 @@
 <?php
 
 /**
- * The nav bars are styled in resources/css/app.css rather than with utility
- * classes, so these assertions guard the two rules that are easy to lose in a
- * future refactor.
+ * The nav bars are styled in resources/css/layout/navbar.css, which app.css
+ * imports, so these assertions read both to survive a future refactor either
+ * way.
  */
 function navigationCss(): string
 {
-    return (string) file_get_contents(resource_path('css/app.css'));
+    return (string) file_get_contents(resource_path('css/app.css'))
+        ."\n"
+        .(string) file_get_contents(resource_path('css/layout/navbar.css'));
 }
 
 it('keeps the logo free of the active button surface', function () {

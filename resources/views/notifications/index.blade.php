@@ -139,12 +139,16 @@
                 <i data-lucide="chevron-down" class="mt-2 h-4 w-4 shrink-0 text-base-content/40 transition-transform group-open:rotate-180" aria-hidden="true"></i>
             </summary>
 
-            <div class="border-t border-base-200/50 bg-base-200/30 px-5 py-4 sm:px-6 sm:pl-[4.25rem]">
+            <div class="border-t border-base-200/50 bg-base-200/30 px-5 py-4 sm:px-6 sm:pl-18">
                 <p data-row-body class="text-sm leading-relaxed text-base-content/80" hidden></p>
                 <dl data-row-details class="mt-3 grid gap-2 sm:grid-cols-2"></dl>
                 <p data-row-empty class="mt-2 text-sm text-base-content/50" hidden>
                     No further details for this notification.
                 </p>
+
+                <a data-row-actor-link class="link link-hover mt-3 block text-xs font-medium text-base-content/70" hidden>
+                    View profile
+                </a>
 
                 <a data-row-action class="btn btn-primary btn-sm mt-4" hidden>
                     <span data-row-action-label></span>

@@ -51,20 +51,22 @@ it('keeps release announcements out of the guest feed', function () {
         ->assertDontSee('data-announcement="update"', false);
 });
 
-it('keeps release announcements out of the signed-in feed', function () {
+it('shows release announcements as system notes in the signed-in feed', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)
         ->get('/')
         ->assertSuccessful()
-        ->assertDontSee('System Update v2.6.2')
-        ->assertDontSee('data-announcement="update"', false);
+        ->assertSee('System Update v2.6.2')
+        ->assertSee('data-announcement="update"', false)
+        ->assertSee('data-announcement="warning"', false);
 });
 
 it('explains the polling fallback when realtime notifications are unavailable', function () {
     config()->set('broadcasting.default', 'null');
 
-    $this->blade('<x-announcement.system />')
+    $this->actingAs(User::factory()->create())
+        ->blade('<x-announcement.system />')
         ->assertSee('Realtime notifications are unavailable on this host');
 });
 
@@ -72,6 +74,7 @@ it('advertises live notifications when reverb is configured', function () {
     config()->set('broadcasting.default', 'reverb');
     config()->set('broadcasting.connections.reverb.key', 'test-key');
 
-    $this->blade('<x-announcement.system />')
+    $this->actingAs(User::factory()->create())
+        ->blade('<x-announcement.system />')
         ->assertSee('Notifications arrive live when the realtime connection is available');
 });

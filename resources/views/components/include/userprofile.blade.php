@@ -1,3 +1,5 @@
+@props(['compact' => false])
+
 @auth
     @php
         // Rendered in the full bar, the compact bar, the mobile strip and the
@@ -5,38 +7,40 @@
         $pendingRequestsCount = once(fn () => Auth::user()->followRequests()->where('status', 'pending')->count());
     @endphp
 
-    {{-- Profile, hidden when mobile --}}
-    <div class="dropdown dropdown-end w-full"
+    {{-- Profile. `compact` renders an avatar-only trigger for the bottom bar. --}}
+    <div class="dropdown dropdown-end {{ $compact ? 'dropdown-top' : 'w-full' }}"
          x-data
          @click="
              const rect = $el.getBoundingClientRect();
              const spaceBelow = window.innerHeight - rect.bottom;
              $el.classList.toggle('dropdown-top', spaceBelow < 250);
          ">
-        <button tabindex="0" class="nav-profile-toggle flex items-center gap-3 px-3 py-2 shadow-lg border border-base-200/90 rounded-md bg-base-100/70 hover:bg-base-200 transition-colors cursor-pointer w-full">
+        <button tabindex="0" class="nav-profile-toggle flex items-center gap-3 {{ $compact ? 'justify-center rounded-full p-1' : 'px-3 py-2 shadow-lg border border-base-200/90 rounded-md bg-base-100/70 hover:bg-base-200 transition-colors cursor-pointer w-full' }}">
             {{-- Avatar --}}
             <div class="avatar shrink-0">
-                <x-subcomponents.avatar :user="Auth::user()" :size="10" />
+                <x-subcomponents.avatar :user="Auth::user()" :size="$compact ? 7 : 10" />
             </div>
 
-            {{-- User Info --}}
-            <div class="nav-profile-details text-left leading-tight">
-                <p class="font-semibold text-sm text-base-500">
-                    {{ Auth::user()->dname }}
-                </p>
-                <p class="text-xs text-gray-500">
-                    {{'@' . Auth::user()->username }}
-                </p>
-            </div>
+            @unless ($compact)
+                {{-- User Info --}}
+                <div class="nav-profile-details text-left leading-tight">
+                    <p class="font-semibold text-sm text-base-500">
+                        {{ Auth::user()->dname }}
+                    </p>
+                    <p class="text-xs text-gray-500">
+                        {{'@' . Auth::user()->username }}
+                    </p>
+                </div>
 
-            {{-- three dot menu --}}
-            <div class="nav-profile-more ml-auto">
-                <i data-lucide="more-vertical" class="w-4 h-4"></i>
-            </div>
+                {{-- three dot menu --}}
+                <div class="nav-profile-more ml-auto">
+                    <i data-lucide="more-vertical" class="w-4 h-4"></i>
+                </div>
+            @endunless
         </button>
 
         {{-- Dropdown Menu --}}
-        <ul tabindex="0" class="dropdown-content z-1 shadow-lg bg-base-100 rounded-md w-full min-w-56 border border-base-200 p-2 space-y-1 mt-2 mb-2">
+        <ul tabindex="0" class="dropdown-content z-1 shadow-lg bg-base-100 rounded-md {{ $compact ? 'w-56' : 'w-full min-w-56' }} border border-base-200 p-2 space-y-1 mt-2 mb-2">
             {{-- Profile --}}
             <li>
                 <a href="{{ route('user.profile', ['username' => Auth::user()->username]) }}"
@@ -113,10 +117,19 @@
         </ul>
     </div>
 @else
-    <a href="{{ route('bulletin.index') }}" class="flex items-center gap-2 px-3 py-2 text-sm text-base-content rounded-md hover:bg-base-200 transition">
-        <i data-lucide="scroll" class="w-4 h-4"></i>
-        <span>Bulletin</span>
-    </a>
-    <a href="{{ route('login') }}" class="btn btn-ghost btn-sm">Sign In</a>
-    <a href="{{ route('register') }}" class="btn btn-primary btn-sm">Sign Up</a>
+    <div class="flex items-center gap-2">
+        <a href="{{ route('bulletin.index') }}" class="flex items-center gap-2 px-3 py-2 text-sm text-base-content rounded-md hover:bg-base-200 transition">
+            <i data-lucide="scroll" class="w-4 h-4"></i>
+            <span>Bulletin</span>
+        </a>
+        <a href="{{ route('login') }}" class="btn btn-primary btn-sm gap-2">
+            <i data-lucide="log-in" class="w-4 h-4"></i>
+            Sign In
+        </a>
+
+        <a href="{{ route('register') }}" class="btn btn-secondary btn-sm gap-2">
+            <i data-lucide="user-plus" class="w-4 h-4"></i>
+            Sign Up
+        </a>
+    </div>
 @endauth

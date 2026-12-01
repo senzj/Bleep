@@ -1,0 +1,17 @@
+/* Admin tables/cards must shrink inside the 12-column shell. DaisyUI's .stat
+   uses inline-grid with nowrap labels, which can force a card wider than its
+   track on narrow screens. */
+.admin-shell .stat {
+    min-width: 0;
+}
+
+@media (max-width: 639px) {
+    .admin-shell .stat {
+        padding-inline: 0.75rem;
+    }
+
+    .admin-shell .stat-title,
+    .admin-shell .stat-desc {
+        white-space: normal;
+    }
+}

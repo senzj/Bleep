@@ -1,0 +1,29 @@
+/* Toast-only colours */
+:where(.toast) {
+    --color-success: #598b6e;
+    --color-success-content: #ffffff;
+    --color-error: #9b2226;
+    --color-error-content: #ffffff;
+}
+
+:where(.toast .alert-success) {
+    background: var(--color-success);
+    color: var(--color-success-content);
+    border: var(--border) solid rgba(0, 0, 0, 0.08);
+}
+
+:where(.toast .alert-error) {
+    background: var(--color-error);
+    color: var(--color-error-content);
+    border: var(--border) solid rgba(0, 0, 0, 0.08);
+}
+
+/* Shared toast host: session flashes and JavaScript toasts share one look. */
+#app-toast-host .alert {
+    transition: opacity 200ms ease, transform 200ms ease;
+}
+
+#app-toast-host .alert.toast-leaving {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+}

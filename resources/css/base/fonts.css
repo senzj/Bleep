@@ -1,0 +1,7 @@
+@font-face {
+    font-family: JB_Mono;
+    src: url('/public/fonts/JetBrainsMono-Regular.woff2') format('woff2'),
+         url('/public/fonts/JetBrainsMono-Regular.woff') format('woff');
+    font-weight: 400;
+    font-display: swap;
+}

@@ -1,0 +1,76 @@
+/* Shared highlight for any panel that accepts dropped media. */
+.file-drop-active {
+    position: relative;
+    outline: 2px dashed var(--color-primary);
+    outline-offset: -0.35rem;
+    background-color: color-mix(in oklab, var(--color-primary) 6%, transparent);
+    border-radius: inherit;
+}
+
+.file-drop-hint {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    border-radius: inherit;
+    background: color-mix(in oklab, var(--color-primary) 12%, transparent);
+    color: var(--color-base-content);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-align: center;
+    pointer-events: none;
+}
+
+/* Expandable sticky-note cards for system news beside the feed. */
+.sticky-note {
+    overflow: hidden;
+    border: 1px solid color-mix(in oklab, var(--color-warning) 35%, transparent);
+    border-radius: 0.6rem;
+    background: color-mix(in oklab, var(--color-warning) 16%, transparent);
+    box-shadow: 0 10px 20px -18px rgb(0 0 0 / 0.65);
+}
+
+.sticky-note--info {
+    border-color: color-mix(in oklab, var(--color-info) 35%, transparent);
+    background: color-mix(in oklab, var(--color-info) 14%, transparent);
+}
+
+.sticky-note__summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 0.7rem;
+    font-size: 0.8rem;
+    cursor: pointer;
+    list-style: none;
+}
+
+.sticky-note__summary::-webkit-details-marker {
+    display: none;
+}
+
+.sticky-note__chevron {
+    transition: transform 180ms ease;
+}
+
+.sticky-note[open] .sticky-note__chevron {
+    transform: rotate(180deg);
+}
+
+.sticky-note__body {
+    border-top: 1px solid color-mix(in oklab, var(--color-base-content) 10%, transparent);
+    padding: 0.55rem 0.7rem 0.7rem;
+}
+
+/* Social share buttons scroll horizontally; the arrows do the work. */
+.share-platform-track {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.share-platform-track::-webkit-scrollbar {
+    display: none;
+}

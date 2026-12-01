@@ -1,69 +1,64 @@
-@php
-    $changelog = app(\App\Services\System\Changelog::class);
-    $latestRelease = $changelog->latest();
-    $currentVersion = $changelog->currentVersion();
-    $latestBulletin = $changelog->bulletinLatest();
-    $bulletinVersion = $changelog->bulletinVersion();
+@auth
+    @php
+        $changelog = app(\App\Services\System\Changelog::class);
+        $latestRelease = $changelog->latest();
+        $currentVersion = $changelog->currentVersion();
+        $latestBulletin = $changelog->bulletinLatest();
+        $bulletinVersion = $changelog->bulletinVersion();
 
-    // Reverb powers live notifications. Without it the bell falls back to a
-    // five-minute poll, and the announcement should say so plainly.
-    $realtimeNotifications = config('broadcasting.default') === 'reverb'
-        && filled(config('broadcasting.connections.reverb.key'));
-@endphp
+        // Reverb powers live notifications. Without it the bell falls back to a
+        // five-minute poll, and the announcement should say so plainly.
+        $realtimeNotifications = config('broadcasting.default') === 'reverb'
+            && filled(config('broadcasting.connections.reverb.key'));
+    @endphp
 
-<div class="ml-5 space-y-3" data-announcement-root>
-    {{-- hosting limitations announcement --}}
-    <div class="alert alert-warning relative pr-10"
-         data-announcement="warning"
-         data-announcement-reset-hours="24">
-        <button type="button"
-                class="btn btn-ghost btn-xs btn-circle absolute right-2 top-2"
-                data-announcement-dismiss
-                aria-label="Dismiss hosting notice">
-            <i data-lucide="x" class="h-4 w-4" aria-hidden="true"></i>
-        </button>
+    {{-- Small, expandable sticky notes. They sit beside the feed on wide
+         screens and above it on phones, so system news never takes over. --}}
+    <div class="space-y-2" data-announcement-root>
+        <details class="group sticky-note sticky-note--warning" data-announcement="warning" data-announcement-reset-hours="24">
+            <summary class="sticky-note__summary">
+                <i data-lucide="alert-triangle" class="h-4 w-4 shrink-0" aria-hidden="true"></i>
+                <span class="min-w-0 flex-1 font-semibold leading-snug">Hosting limitations</span>
+                <i data-lucide="chevron-down" class="sticky-note__chevron h-4 w-4 shrink-0" aria-hidden="true"></i>
+            </summary>
 
-        <i data-lucide="alert-triangle" class="h-6 w-6 shrink-0 stroke-current"></i>
-        <div>
-            <span class="font-semibold">Due to hosting limitations, some features may be unavailable:</span>
-            <ul class="mt-2 ml-4 list-disc text-sm space-y-1">
-                <li>Edit functionality (editing posts, updating profile, changing password)</li>
-                <li>Media uploads may be corrupted or unavailable</li>
-                <li>
-                    @if ($realtimeNotifications)
-                        Notifications arrive live when the realtime connection is available; otherwise the bell refreshes every five minutes
-                    @else
-                        Realtime notifications are unavailable on this host — the bell refreshes every five minutes
-                    @endif
-                </li>
-                <li>Chat is unavailable</li>
-            </ul>
-        </div>
-    </div>
-
-    {{-- Update announcement --}}
-    @if ($latestRelease)
-        <div class="alert alert-info relative pr-10"
-             data-announcement="update"
-             data-announcement-key="update-{{ $currentVersion }}-bulletin-{{ $bulletinVersion }}">
-            <button type="button"
-                    class="btn btn-ghost btn-xs btn-circle absolute right-2 top-2"
-                    data-announcement-dismiss
-                    aria-label="Dismiss update notice">
-                <i data-lucide="x" class="h-4 w-4" aria-hidden="true"></i>
-            </button>
-
-            <i data-lucide="info" class="h-6 w-6 shrink-0 stroke-current"></i>
-            <div class="space-y-1">
-                <span class="font-semibold">System Update v{{ $currentVersion }}: {{ $latestRelease['title'] }}</span>
-                <p class="text-sm">{{ $latestRelease['summary'] ?? '' }}</p>
-                <p class="text-xs">
-                    Bulletin board patch: v{{ $bulletinVersion }}@if ($latestBulletin) — {{ $latestBulletin['title'] }}@endif
-                </p>
-                <a href="{{ route('settings.system') }}" class="link link-hover text-sm font-medium">
-                    See what's new
-                </a>
+            <div class="sticky-note__body text-xs leading-relaxed">
+                <p>Some features may be unavailable:</p>
+                <ul class="mt-1.5 list-disc space-y-1 pl-4">
+                    <li>Editing posts, profile and password</li>
+                    <li>Media uploads may be corrupted or unavailable</li>
+                    <li>
+                        @if ($realtimeNotifications)
+                            Notifications arrive live when the realtime connection is available; otherwise the bell refreshes every five minutes
+                        @else
+                            Realtime notifications are unavailable on this host — the bell refreshes every five minutes
+                        @endif
+                    </li>
+                    <li>Chat may be unavailable</li>
+                </ul>
             </div>
-        </div>
-    @endif
-</div>
+        </details>
+
+        @if ($latestRelease)
+            <details class="group sticky-note sticky-note--info" data-announcement="update" data-announcement-key="update-{{ $currentVersion }}-bulletin-{{ $bulletinVersion }}">
+                <summary class="sticky-note__summary">
+                    <i data-lucide="sparkles" class="h-4 w-4 shrink-0" aria-hidden="true"></i>
+                    <span class="min-w-0 flex-1 font-semibold leading-snug">What's New</span>
+                    <span class="badge badge-xs badge-ghost">v{{ $currentVersion }}</span>
+                    <i data-lucide="chevron-down" class="sticky-note__chevron h-4 w-4 shrink-0" aria-hidden="true"></i>
+                </summary>
+
+                <div class="sticky-note__body text-xs leading-relaxed">
+                    <p class="font-semibold">System Update v{{ $currentVersion }}: {{ $latestRelease['title'] }}</p>
+                    <p class="mt-1">{{ $latestRelease['summary'] ?? '' }}</p>
+                    <p class="mt-1 text-base-content/60">
+                        Bulletin board patch: v{{ $bulletinVersion }}@if ($latestBulletin) — {{ $latestBulletin['title'] }}@endif
+                    </p>
+                    <a href="{{ route('settings.system') }}" class="link link-hover mt-2 inline-block font-medium">
+                        See what's new
+                    </a>
+                </div>
+            </details>
+        @endif
+    </div>
+@endauth

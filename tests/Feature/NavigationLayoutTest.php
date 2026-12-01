@@ -13,9 +13,8 @@ it('renders the compact navbar hook and keeps notifications in the nav for signe
         ->assertSuccessful()
         ->assertSee('id="app-navbar"', false)
         ->assertSee('id="center-panel"', false)
-        ->assertDontSee('id="right-panel"', false)
-        ->assertDontSee('id="side-panels"', false)
-        ->assertDontSee('aria-controls="right-panel-content"', false)
+        ->assertSee('id="right-panel"', false)
+        ->assertSee('id="left-panel"', false)
         ->assertSee('data-notifications-link', false)
         ->assertSee('nav-notification-unread-badge', false);
 });
@@ -120,7 +119,8 @@ it('renders the bottom navigation bar when the member chooses it', function () {
 
     expect($body)->toContain('data-nav-mobile-mode="bottom"')
         ->and($body)->toContain('id="mobile-nav-strip"')
-        ->and($body)->toContain('id="mobile-strip-menu-btn"')
+        ->and($body)->toContain('mobile-nav-strip__profile')
+        ->and($body)->not->toContain('id="mobile-strip-menu-btn"')
         ->and($body)->not->toContain('id="mobile-menu-btn"');
 });
 
@@ -188,22 +188,32 @@ it('keeps the three-column grid for the horizontal layout', function () {
         ->and($body)->toContain('lg:col-span-3 lg:col-start-1 lg:row-start-1');
 });
 
-it('puts the signed-in announcement beside the feed instead of above it', function () {
+it('puts the signed-in announcement in the home right panel', function () {
+    SystemSettings::update([
+        'announcement_enabled' => true,
+        'announcement_message' => 'Banner belongs to the side panel.',
+    ]);
+
     $user = User::factory()->create();
 
     $body = $this->actingAs($user)->get('/')->assertSuccessful()->getContent();
 
+    $panel = strpos($body, 'id="right-panel"');
+    $banner = strpos($body, 'data-announcement="admin"');
+
     expect(substr_count($body, 'data-announcement="admin"'))->toBe(1)
-        ->and($body)->toContain('id="left-panel"')
-        ->and($body)->not->toContain('id="right-panel"');
+        ->and($panel)->not->toBeFalse()
+        ->and($banner)->not->toBeFalse()
+        ->and($banner)->toBeGreaterThan($panel)
+        ->and($body)->toContain('id="left-panel"');
 });
 
 it('centers the guest feed without side columns', function () {
     $body = $this->get('/')->assertSuccessful()->getContent();
 
-    expect($body)->toContain('mx-auto mt-7 w-full max-w-[40rem]')
+    expect($body)->toContain('mx-auto mt-7 w-full max-w-160')
         ->and($body)->not->toContain('lg:col-span-6 lg:col-start-4 lg:row-start-1')
-        ->and($body)->not->toContain('id="side-panels"', false);
+        ->and($body)->not->toContain('id="right-panel"', false);
 });
 
 it('shows the admin announcement to guests and removes it when disabled', function () {
@@ -212,11 +222,19 @@ it('shows the admin announcement to guests and removes it when disabled', functi
         'announcement_message' => 'Chat is offline while we move hosts.',
     ]);
 
-    $this->get('/')
+    $body = $this->get('/')
         ->assertSuccessful()
         ->assertSee('Chat is offline while we move hosts.')
         ->assertSee('data-announcement="admin"', false)
-        ->assertSee('lg:col-span-3 lg:col-start-1', false);
+        ->getContent();
+
+    // Guests have no side panel, so the banner sits above the feed instead.
+    $center = strpos($body, 'id="center-panel"');
+    $banner = strpos($body, 'data-announcement="admin"');
+
+    expect($center)->not->toBeFalse()
+        ->and($banner)->not->toBeFalse()
+        ->and($banner)->toBeGreaterThan($center);
 
     SystemSettings::update(['announcement_enabled' => false]);
 

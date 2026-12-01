@@ -22,20 +22,14 @@
         class="mobile-nav-strip lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-base-200 bg-base-100/95 shadow-[0_-10px_30px_-20px_rgba(0,0,0,0.6)] backdrop-blur"
         aria-label="Quick navigation"
     >
-        <div class="mobile-nav-strip__track flex items-stretch gap-1 overflow-x-auto px-2 py-1.5">
+        <div class="mobile-nav-strip__track flex items-stretch gap-0.5 px-1 py-1">
             <x-include.navlinks />
 
-            <button
-                id="mobile-strip-menu-btn"
-                type="button"
-                class="nav-link flex flex-col items-center justify-center rounded-sm bg-base-100/70 hover:bg-base-300/80 transition-colors"
-                aria-label="Open menu"
-                aria-controls="hor-mobile-drawer"
-                aria-expanded="false"
-            >
-                <i data-lucide="menu" class="w-5 h-5 shrink-0"></i>
-                <span class="sidebar-text">Menu</span>
-            </button>
+            {{-- The profile avatar replaces the old menu button: tapping it
+                 opens the normal account dropdown instead of a second drawer. --}}
+            <div class="mobile-nav-strip__profile flex flex-1 items-center justify-center">
+                <x-include.userprofile :compact="true" />
+            </div>
         </div>
     </nav>
 @endif

@@ -60,9 +60,10 @@
             $preferences = Auth::user()->getPreferences();
         }
 
-        $showNsfw = $preferences?->show_nsfw ?? false;
-        $blurNsfw = $preferences?->blur_nsfw_media ?? true;
-        $autoplayVideos = $preferences?->autoplay_videos ?? true;
+        // Visitors are not filtered: NSFW content is available to everyone.
+        $showNsfw = Auth::check() ? ($preferences?->show_nsfw ?? false) : true;
+        $blurNsfw = Auth::check() ? ($preferences?->blur_nsfw_media ?? true) : false;
+        $autoplayVideos = $preferences?->autoplay_videos ?? false;
         $autoplayAudio = $preferences?->autoplay_audio ?? false;
         $mediaOffscreen = $preferences?->media_offscreen ?? 'pause';
         $mediaDownloads = $preferences?->media_downloads ?? false;
@@ -90,22 +91,21 @@
 
         <x-notifications.config />
 
-        {{-- toast --}}
-        @if (session('success'))
-            <div class="toast toast-top toast-center z-100">
-                <div class="alert alert-success animate-fade-out">
+        {{-- Shared toast host: session flashes and JavaScript toasts render
+             here so every quick message looks the same. --}}
+        <div id="app-toast-host" class="toast toast-top toast-center z-100 pointer-events-none">
+            @if (session('success'))
+                <div class="alert alert-success animate-fade-out pointer-events-auto" data-toast role="status">
                     <i data-lucide="check-circle" class="h-6 w-6 shrink-0 stroke-current"></i>
                     <span>{{ session('success') }}</span>
                 </div>
-            </div>
-        @elseif (session('error'))
-            <div class="toast toast-top toast-center z-100">
-                <div class="alert alert-error animate-fade-out">
+            @elseif (session('error'))
+                <div class="alert alert-error animate-fade-out pointer-events-auto" data-toast role="status">
                     <i data-lucide="circle-alert" class="h-6 w-6 shrink-0 stroke-current"></i>
                     <span>{{ session('error') }}</span>
                 </div>
-            </div>
-        @endif
+            @endif
+        </div>
 
         @if($navLayout === 'vertical')
             {{-- Vertical nav layout: flex container with sidebar + content --}}
@@ -113,8 +113,7 @@
                 @include('components.include.navbar')
 
                 <div class="flex-1 flex flex-col min-h-0">
-                    <x-announcement.banner />
-
+                    {{-- Announcements belong to the home side panel only. --}}
                     <main class="flex-1 w-full min-h-0 {{ $fullHeight ? 'p-0' : 'px-2 py-4 sm:px-4 lg:px-6' }}">
                         {{ $slot }}
                     </main>
@@ -124,18 +123,7 @@
             {{-- Horizontal nav layout: traditional stacked layout --}}
             @include('components.include.navbar')
 
-            {{-- Desktop: sit the announcement in the empty left column instead of
-                 stretching it across the whole viewport above the feed. Home
-                 renders its own copy inside the feed grid so the banner shares
-                 the first row with the feed. --}}
-            @unless (request()->routeIs('home') && Auth::check())
-                <div class="px-2 sm:px-4 lg:grid lg:grid-cols-12 lg:gap-3 lg:px-6">
-                    <div class="lg:col-span-3 lg:col-start-1">
-                        <x-announcement.banner flush />
-                    </div>
-                </div>
-            @endunless
-
+            {{-- Announcements belong to the home side panel only. --}}
             <main class="flex-1 w-full min-h-0 {{ $fullHeight ? 'p-0' : 'px-2 py-4 sm:px-4 lg:px-6' }}">
                 {{ $slot }}
             </main>

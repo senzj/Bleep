@@ -1,0 +1,139 @@
+/* ── Media extension tooltip ───────────────────────────────────────────── */
+.media-ext-badge {
+    position: relative;
+    cursor: help;
+    outline: none;
+}
+
+.media-ext-badge::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    width: 0.5rem;
+    height: 0.5rem;
+    transform: translate(-50%, 0.28rem) rotate(45deg);
+    background: var(--color-base-100);
+    border-top: 1px solid var(--color-base-300);
+    border-left: 1px solid var(--color-base-300);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.media-ext-tooltip {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 0.55rem);
+    z-index: 80;
+    display: block;
+    width: max-content;
+    max-width: min(18rem, calc(100vw - 2rem));
+    border-radius: 0.75rem;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 0.3rem) scale(0.97);
+    transform-origin: bottom center;
+    transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.media-ext-tooltip-title,
+.role-tooltip-title {
+    display: block;
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-base-content);
+    opacity: 0.6;
+}
+
+.media-ext-tooltip-body,
+.role-tooltip-body {
+    display: block;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0.01em;
+    text-align: left;
+    white-space: normal;
+    color: var(--color-base-content);
+    opacity: 0.9;
+}
+
+.media-ext-tooltip-body strong {
+    font-weight: 700;
+    color: var(--color-primary);
+}
+
+.media-ext-badge:hover .media-ext-tooltip,
+.media-ext-badge:focus .media-ext-tooltip,
+.media-ext-badge:focus-visible .media-ext-tooltip,
+.media-ext-badge.is-open .media-ext-tooltip,
+.media-ext-badge:hover::after,
+.media-ext-badge:focus::after,
+.media-ext-badge:focus-visible::after,
+.media-ext-badge.is-open::after {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+}
+
+.media-ext-badge:hover::after,
+.media-ext-badge:focus::after,
+.media-ext-badge:focus-visible::after,
+.media-ext-badge.is-open::after {
+    transform: translate(-50%, 0.28rem) rotate(45deg);
+}
+
+/* ── Role badge + tooltip ──────────────────────────────────────────────── */
+/* Positioned in viewport coordinates by role-tooltip.js. */
+.role-badge {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9999px;
+    line-height: 1;
+    cursor: help;
+    outline: none;
+    vertical-align: middle;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.role-badge:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.verified-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.role-tooltip {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 90;
+    display: block;
+    width: max-content;
+    max-width: min(17rem, calc(100vw - 1.25rem));
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 120ms ease;
+}
+
+.role-tooltip.is-open {
+    visibility: visible;
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .media-ext-tooltip,
+    .media-ext-badge::after,
+    .role-tooltip {
+        transition: none;
+    }
+}

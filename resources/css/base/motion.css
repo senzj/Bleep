@@ -1,0 +1,33 @@
+/* Keeps Alpine-hidden content hidden until Alpine boots. */
+[x-cloak] {
+    display: none !important;
+}
+
+/* Smooth theme change (enabled when .theme-transition is present) */
+.theme-transition, .theme-transition * {
+    transition-property: background-color, color, border-color, fill, stroke, box-shadow;
+    transition-duration: 500ms;
+    transition-timing-function: ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .theme-transition, .theme-transition * {
+        transition: none !important;
+    }
+
+    .like-animate .heart-icon {
+        animation: none !important;
+    }
+
+    html {
+        scroll-behavior: auto !important;
+    }
+
+    /* Keep loading spinners animating so progress is still obvious. */
+    :where(:not(.loading):not(.loading *)) {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        transition-delay: 0ms !important;
+    }
+}
