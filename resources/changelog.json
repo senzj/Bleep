@@ -2,8 +2,61 @@
     "products": {
         "bleep": {
             "name": "Bleep",
-            "current": "2.6.2",
+            "current": "2.7.0",
             "releases": [
+                {
+                    "version": "2.7.0",
+                    "date": "2026-12-01",
+                    "title": "Side panels, sticky notes and a tidier chat",
+                    "summary": "The home page gains real side panels with expandable system notes, chat settings collapse into one panel with theme presets and jump-to-message, and sign-in/up consent becomes a single checkbox with scroll-gated policy readers. Videos now remember where you stopped, and guests can view NSFW posts with the usual cover.",
+                    "changes": {
+                        "added": [
+                            "A three-column home on the horizontal nav and a two-column home on the vertical nav, with the feed centred between a notes panel and a side panel.",
+                            "A home side panel with the admin banner, an Online now list of mutual friends taken from active sessions, and a Trending today placeholder.",
+                            "System news and hosting notes as small expandable sticky notes on the home page instead of a full-width announcement.",
+                            "Chat theme presets that set the background and bubble style together.",
+                            "Date-grouped media, files and links galleries in chat settings, with each item jumping back to its message and highlighting it.",
+                            "Policy readers on sign-up: each Terms, Privacy and Cookie checkbox opens the document, and Accept unlocks only after scrolling to the end.",
+                            "A shared toast for quick confirmations, replacing one-off alerts.",
+                            "A buffering indicator and a playback position that is saved per video."
+                        ],
+                        "changed": [
+                            "The admin banner now appears only on the home page: in the right panel for members and above the feed for guests.",
+                            "Seen receipts are relative (\"Seen 4m ago\"), appear only under the other person's latest message, and never include your own avatar.",
+                            "Chat settings merge into one panel running Nicknames, Chat preferences, Theme presets and Appearance; Media, Files, Links, Search and Group stay as their own tabs.",
+                            "One-to-one chats hide sender names, and unread conversations show a red count badge in the list.",
+                            "Media attachments use uniform square tiles; more than four attachments collapse into a +N card that opens a full sheet.",
+                            "Long words and URLs wrap in the transcript instead of scrolling the chat sideways.",
+                            "Reply previews name the media type (Photo, Video, Voice message) instead of saying (media).",
+                            "Sign-in uses one checked-by-default box for staying signed in and accepting the policies; uncheck it to opt out.",
+                            "The bleep composer keeps multi-line text, always shows the media remove button, and accepts up to four videos.",
+                            "Drag-and-drop areas show the same upload hint everywhere.",
+                            "The compact bottom nav replaces its menu button with the profile avatar dropdown and spaces its items evenly.",
+                            "Notification destinations are stored as paths, so links open on whatever host you are browsing instead of 127.0.0.1.",
+                            "Notification rows link to the acting user's profile.",
+                            "NSFW posts are visible to guests with the normal cover, and the age gate is gone."
+                        ],
+                        "updated": [
+                            "Autoplay is saved with the rest of your preferences and follows changes immediately.",
+                            "The video seek bar is slimmer and easier to grab.",
+                            "Mark-as-read is skipped while the chat list is on screen on phones, so a conversation clears only when it is opened.",
+                            "Policy copy is shared between the legal pages and the sign-up readers.",
+                            "Stylesheets are split into base, layout, component and bleep partials instead of one large file."
+                        ],
+                        "optimized": [
+                            "Chat galleries load lazily per tab and only fetch what that tab needs.",
+                            "Video position restores once the clip can accept a seek, avoiding a jump before metadata is ready.",
+                            "The seen receipt animates down when it moves to a newer message instead of jumping.",
+                            "Unread counts sync through a single event used by the bell and the compact nav."
+                        ],
+                        "removed": [
+                            "The guest NSFW age gate.",
+                            "Delivered receipts and the separate Delivered label; only seen is shown.",
+                            "The separate Nicknames and Appearance chat settings tabs.",
+                            "The compact nav's overflow menu button."
+                        ]
+                    }
+                },
                 {
                     "version": "2.6.2",
                     "date": "2026-11-16",

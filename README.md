@@ -12,7 +12,7 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 
 - Create, edit, and delete short posts ("bleeps"), with optional image, video, or audio attachments
 - Owners can always edit or delete their own bleeps; comment and chat edit windows follow the shared content-window rules
-- Anonymous posts and NSFW posts with per-user content and blur preferences
+- Anonymous posts and NSFW posts; guests see NSFW posts with the normal cover, and members control content visibility and blurring in preferences
 - For You, Following, and Friends feed tabs with pagination and lazy loading
 - Likes on bleeps, comments, and replies
 - Comments, nested replies, comment editing/deleting, and comment media
@@ -27,24 +27,29 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 
 ### Media
 
-- Image, video, and audio attachments with single-media, grid (up to 9 plus a `+N` tile), and inline player layouts
+- Image, video, and audio attachments with single-media, grid (up to 9 plus a `+N` tile), and inline player layouts; a bleep accepts up to four videos
 - Audio durations are captured in the browser at upload time, with a lazy server fallback for older files
 - Five preset audio-player designs (classic card, slim player, pill, waveform card, and retro), selected in Preferences
 - Custom video chrome on posts: play/pause, seek bar, volume popover, collapsible playback-speed drawer, loop, picture-in-picture, and fullscreen
+- Video autoplay follows your preference, and playback resumes where you stopped instead of restarting
 - Optional streaming media downloads with a live progress row instead of an apparently frozen browser download
-- Drag-and-drop media onto the bleep composer, comment and reply forms, chat composer, and bulletin note editors
+- Drag-and-drop media onto the bleep composer, comment and reply forms, chat composer, and bulletin note editors, with the same drop hint everywhere
 - Full-screen media viewer with zoom, pan, double-tap zoom, wheel zoom, keyboard shortcuts, and swipe navigation
 - Server-resized images: 640 px thumbnails for grids and an 1800 px copy for the viewer, generated once and cached on disk
 - Feed playback pauses while the viewer is open and resumes after it closes
-- NSFW blurring with an age gate, and optional media downloads that save the original file
+- NSFW covers with optional blurring instead of an age gate, and optional media downloads that save the original file
 
 ### Messaging
 
 - Direct messages and group conversations
 - Real-time message delivery, conversation updates, and online presence through Reverb
-- Unread counts, read receipts, and grouped delivered/seen states that show the latest receipt per participant
+- Unread counts and relative seen receipts ("Seen 4m ago") under the latest message, never shown for your own messages
+- One-to-one chats hide sender names, and unread conversations show a red count badge in the list
 - Replies, reactions, editing, and soft deletion
-- Image, video, audio, and recorded voice messages
+- Reply previews that name the attached media type (Photo, Video, Voice message)
+- Image, video, audio, and recorded voice messages on uniform tiles; more than four attachments collapse into an expandable `+N` sheet
+- Date-grouped media, files and links galleries that jump back to the source message and highlight it
+- Theme presets plus one settings panel for nicknames, chat preferences and appearance
 - Typing indicators
 - Conversation search and user search when starting a chat
 
@@ -55,6 +60,16 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 - Tap an expandable row to mark it read; actionable notifications show a single navigation button (view bleep, view profile, review security, open reports, open admin panel)
 - Social, moderation, and account categories with all/unread/staff filters and a mark-all-read action
 - Real-time inserts over Reverb with a polling fallback when Reverb is unavailable
+- Links that resolve on the host you are browsing, and rows that link to the acting user's profile
+
+### Interface
+
+- Home uses three columns on the horizontal nav and two on the vertical nav, with the feed centred between a notes panel and a side panel
+- The home side panel carries the admin banner, an Online now list of mutual friends and a Trending today placeholder
+- System news and hosting notes appear as small expandable sticky notes for signed-in members, above the feed on phones
+- Guests see the admin banner above the feed, and the banner never appears outside the home page
+- One shared toast handles quick confirmations across the site
+- The compact bottom nav uses the profile avatar dropdown instead of an overflow menu, with evenly spaced targets
 
 ### Accounts and privacy
 
@@ -63,6 +78,8 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 - Profile editing with profile-picture upload and cropping
 - Password changes for signed-in users
 - Per-user preferences: theme, navigation layout, feed defaults, content visibility, notification sounds, and privacy options
+- A single sign-in checkbox that keeps you signed in and accepts the policies, left checked by default and changed manually to opt out
+- Sign-up policy readers whose Accept button unlocks only after scrolling to the end
 - Remembered-device login, session/device revocation, and activity logs
 - Progressive login/registration lockouts after repeated failures
 - Bans and moderation strikes
@@ -104,7 +121,8 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 - Chat broadcasting is authorized in `routes/channels.php`; only conversation participants can join a conversation channel.
 - Blade views live in `resources/views`. Reusable UI is in `resources/views/components`.
 - Vue components live in `resources/js/vue`; `resources/js/app.js` mounts them only when the matching root element exists.
-- Tailwind and DaisyUI are configured in `resources/css/app.css` using Tailwind v4's `@theme` and `@plugin` directives.
+- `resources/js/ui/toast.js` owns the shared toast host and exposes `window.showToast()` for page scripts.
+- Tailwind and DaisyUI are configured in `resources/css/app.css` with Tailwind v4's `@theme` and `@plugin` directives; page rules live in the `resources/css/{base,layout,components,bleep}` partials that `app.css` imports.
 
 Request flow:
 
@@ -233,7 +251,7 @@ Notes:
 
 Pest is configured with `phpunit.xml` using an in-memory SQLite database. `RefreshDatabase` is enabled for feature tests, Vite is stubbed during tests, and the broadcasting connection is set to Reverb with test-only credentials so channel authorization can be exercised.
 
-The current suite covers the public feed, bleep creation and deletion authorization, admin dashboard access, report moderation, private conversation channel authorization, media streaming and image resizing, the media viewer markup and skeleton placeholders, the like-button markup contract the optimistic icon relies on, the unlisted system credits page, and the separate Bleep and bulletin release logs. Run it with `php artisan test` before opening a pull request.
+The current suite covers the public feed, bleep creation and deletion authorization, admin dashboard access, report moderation, private conversation channel authorization, media streaming and image resizing, the media viewer markup and skeleton placeholders, the like-button markup contract the optimistic icon relies on, the unlisted system credits page, and the separate Bleep and bulletin release logs. It also guards the chat interface (unread badges, hidden one-to-one sender names, reply media labels, receipt wording), the navigation layout and styling contracts, the merged sign-in consent flow, and guest access to NSFW posts. Run it with `php artisan test` before opening a pull request.
 
 ## Project Structure
 
@@ -249,7 +267,7 @@ database/migrations/    Schema, consolidated into create migrations (no add/enab
 resources/changelog.json  Per-product version logs and release histories
 resources/views/        Blade pages and components
 resources/js/           Alpine, Vue islands, chat store, and page scripts
-resources/css/          Tailwind v4 and DaisyUI configuration
+resources/css/          Tailwind v4 entry point plus base, layout, component and bleep partials
 routes/web.php          Web and internal JSON routes
 routes/stream.php       Media streaming and resized-image routes
 routes/channels.php     Broadcast channel authorization
