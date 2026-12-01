@@ -1,0 +1,132 @@
+/* The chat page owns the viewport height. Dynamic units keep the composer
+   visible when mobile browser chrome appears; the message list is the only
+   scroll surface. */
+body[data-chat-page='1'] {
+    height: 100dvh;
+    min-height: 100dvh;
+    overscroll-behavior: none;
+}
+
+@media (max-width: 1023.98px) {
+    /* Chat owns the whole phone viewport. */
+    body[data-chat-page='1'] #app-navbar,
+    body[data-chat-page='1'] .compact-nav {
+        display: none;
+    }
+
+    /* Inside a conversation the header's back arrow is the way out. */
+    body[data-chat-page='1'][data-chat-view='chat'] #mobile-menu-btn {
+        display: none;
+    }
+}
+
+/* ── Chat appearance ── */
+/* Backgrounds are painted on the message viewport only. */
+.chat-surface {
+    background-color: var(--color-base-200);
+}
+
+/* Cap bubble width so long messages don't read as full-width strips. */
+.chat .chat-bubble {
+    max-width: min(20rem, 75%);
+    /* Wrap long words/URLs instead of letting them push the transcript
+       sideways. No overflow-hidden, so nothing gets clipped vertically. */
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+/* Every grid/flex child in a row may shrink; without this a long unbroken
+   string forces the whole conversation wider than the pane. */
+.chat,
+.chat .chat-header,
+.chat .chat-footer,
+.chat .chat-image {
+    min-width: 0;
+}
+
+.chat > :where(.chat-bubble, .chat-header, .chat-footer) {
+    min-width: 0;
+}
+
+/* Own messages have no avatar, so drop daisyUI's reserved avatar column. */
+.chat-end {
+    grid-template-columns: 1fr;
+}
+
+.chat-end .chat-image {
+    display: none;
+}
+
+.chat-surface[data-chat-bg='dots'] {
+    background-image: radial-gradient(color-mix(in oklab, var(--color-base-content) 12%, transparent) 1px, transparent 1px);
+    background-size: 18px 18px;
+}
+
+.chat-surface[data-chat-bg='grid'] {
+    background-image:
+        linear-gradient(color-mix(in oklab, var(--color-base-content) 7%, transparent) 1px, transparent 1px),
+        linear-gradient(90deg, color-mix(in oklab, var(--color-base-content) 7%, transparent) 1px, transparent 1px);
+    background-size: 28px 28px;
+}
+
+.chat-surface[data-chat-bg='warm'] {
+    background-image: linear-gradient(160deg, #fef3c7 0%, #fde68a 45%, #f5d0a9 100%);
+}
+
+.chat-surface[data-chat-bg='night'] {
+    background-image: linear-gradient(160deg, #0f172a 0%, #1e293b 55%, #312e81 100%);
+}
+
+:where([data-theme='dark'], [data-theme='night'], [data-theme='dim'], [data-theme='black'], [data-theme='business'], [data-theme='dracula'], [data-theme='synthwave']) .chat-surface[data-chat-bg='warm'] {
+    background-image: linear-gradient(160deg, #3b2f1e 0%, #4a3a25 50%, #2a2117 100%);
+}
+
+@keyframes chat-settings-in {
+    from { transform: translateX(100%); opacity: 0.4; }
+    to { transform: translateX(0); opacity: 1; }
+}
+
+/* Read receipts slide down into their new row when the reader catches up. */
+.seen-drop-enter-active {
+    transition: transform 0.22s ease-out, opacity 0.22s ease-out;
+}
+
+.seen-drop-enter-from,
+.seen-drop-appear-from {
+    transform: translateY(-8px);
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .seen-drop-enter-active {
+        transition: none;
+    }
+}
+
+.chat-settings-panel {
+    animation: chat-settings-in 0.22s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chat-settings-panel {
+        animation: none;
+    }
+}
+
+/* A message jumped to from the settings galleries flashes briefly. */
+@keyframes chat-highlight-flash {
+    0% { background-color: color-mix(in oklab, var(--color-primary) 20%, transparent); }
+    100% { background-color: transparent; }
+}
+
+.highlighted-message {
+    border-radius: 0.75rem;
+    animation: chat-highlight-flash 2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .highlighted-message {
+        animation: none;
+        background-color: color-mix(in oklab, var(--color-primary) 14%, transparent);
+    }
+}

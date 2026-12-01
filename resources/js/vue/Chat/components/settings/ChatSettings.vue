@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import LucideIcons from '../../../LucideIcons.vue';
 import { useMessageStore } from '../../store/useMessageStore';
-import { useChatPreferences, BUBBLE_STYLES, CHAT_BACKGROUNDS } from '../../composables/useChatPreferences';
+import { useChatPreferences, BUBBLE_STYLES, CHAT_BACKGROUNDS, CHAT_THEME_PRESETS } from '../../composables/useChatPreferences';
 
 const props = defineProps({
     conversation: {
@@ -11,23 +11,24 @@ const props = defineProps({
     },
 });
 
-const emit = defineEmits(['close']);
+const emit = defineEmits(['close', 'jump-to-message']);
 
 const store = useMessageStore();
-const { preferences, setNickname } = useChatPreferences();
+const { preferences, setNickname, applyThemePreset } = useChatPreferences();
 
+// Nicknames, chat preferences and appearance share one panel (in that order);
+// the gallery sections stay as their own tabs.
 const tabs = [
-    { key: 'appearance', label: 'Appearance', icon: 'palette' },
+    { key: 'settings', label: 'Settings', icon: 'settings' },
     { key: 'media', label: 'Media', icon: 'image' },
     { key: 'files', label: 'Files', icon: 'file' },
     { key: 'links', label: 'Links', icon: 'link-2' },
     { key: 'search', label: 'Search', icon: 'search' },
-    { key: 'nicknames', label: 'Nicknames', icon: 'at-sign' },
 ];
 
 const groupTab = { key: 'group', label: 'Group', icon: 'users-round' };
 
-const activeTab = ref('appearance');
+const activeTab = ref('settings');
 const gallery = ref({ media: [], files: [], links: [] });
 const galleryLoading = ref(false);
 const searchTerm = ref('');
@@ -113,7 +114,7 @@ watch(
         searchTerm.value = '';
         searchResults.value = [];
         renameValue.value = props.conversation?.name || '';
-        activeTab.value = 'appearance';
+        activeTab.value = 'settings';
     },
     { immediate: true }
 );
@@ -264,6 +265,76 @@ const fileItems = (message) => mediaItems(message).filter((item) => {
 });
 
 const messageExcerpt = (message) => (message?.body || '').slice(0, 120);
+
+// Jumping to a message keeps this panel open; App switches conversation when
+// needed and the transcript scrolls to the row, then highlights it briefly.
+const jumpToMessage = (message) => {
+    if (!message?.id) return;
+
+    emit('jump-to-message', {
+        messageId: message.id,
+        conversationId: conversationId.value,
+    });
+};
+
+const dateLabel = (value) => {
+    const date = new Date(value || Date.now());
+
+    if (Number.isNaN(date.getTime())) return 'Unknown date';
+
+    return date.toLocaleDateString([], {
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+    });
+};
+
+const dateKey = (value) => {
+    const date = new Date(value || Date.now());
+
+    if (Number.isNaN(date.getTime())) return 'unknown';
+
+    return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+};
+
+// Flatten a message list into one entry per attachment, then group by day.
+const entriesByDate = (messages, pick) => {
+    const groups = [];
+    const indexByKey = new Map();
+
+    (messages || []).forEach((message) => {
+        pick(message).forEach((item) => {
+            const key = dateKey(message.created_at);
+
+            if (!indexByKey.has(key)) {
+                indexByKey.set(key, groups.length);
+                groups.push({
+                    key,
+                    label: dateLabel(message.created_at),
+                    entries: [],
+                });
+            }
+
+            groups[indexByKey.get(key)].entries.push({
+                key: `${message.id}-${item.id ?? item.media_path}`,
+                message,
+                item,
+            });
+        });
+    });
+
+    return groups;
+};
+
+const mediaEntriesByDate = computed(() => entriesByDate(
+    gallery.value.media,
+    (message) => mediaItems(message).filter((item) => isImageItem(item) || isVideoItem(item)),
+));
+
+const fileEntriesByDate = computed(() => entriesByDate(gallery.value.files, fileItems));
+
+const isPresetActive = (preset) =>
+    preferences.background === preset.background && preferences.bubbleStyle === preset.bubbleStyle;
 </script>
 
 <template>
@@ -297,8 +368,68 @@ const messageExcerpt = (message) => (message?.body || '').slice(0, 120);
             <p v-if="notice" class="mb-3 rounded-lg bg-success/15 px-3 py-2 text-xs text-success-content">{{ notice }}</p>
             <p v-if="errorText" class="mb-3 rounded-lg bg-error/15 px-3 py-2 text-xs text-error">{{ errorText }}</p>
 
-            <!-- Appearance -->
-            <section v-if="activeTab === 'appearance'" class="space-y-5">
+            <!-- Settings: nicknames, preferences, then appearance -->
+            <section v-if="activeTab === 'settings'" class="space-y-6">
+                <div>
+                    <h3 class="mb-1 text-xs font-semibold uppercase tracking-wide text-base-content/60">Nicknames</h3>
+                    <p class="mb-2 text-xs text-base-content/60">Private to you; only changes what you see.</p>
+
+                    <div class="space-y-2">
+                        <label
+                            v-for="participant in participants"
+                            :key="participant.id"
+                            class="flex items-center gap-2 rounded-lg border border-base-300 px-2 py-2"
+                        >
+                            <img
+                                :src="participant.profile_picture_url || '/images/avatar/default.jpg'"
+                                alt=""
+                                class="h-8 w-8 rounded-full object-cover"
+                            />
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-xs font-semibold">{{ participant.dname || participant.username }}</p>
+                                <input
+                                    :value="preferences.nicknames[participant.id] || ''"
+                                    type="text"
+                                    maxlength="40"
+                                    class="input input-ghost input-xs h-6 w-full px-0"
+                                    :placeholder="participant.dname || participant.username"
+                                    @change="setNickname(participant.id, $event.target.value)"
+                                />
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60">Chat</h3>
+                    <label class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-base-300 px-3 py-2">
+                        <span class="text-sm">Show seen indicators</span>
+                        <input
+                            type="checkbox"
+                            class="toggle toggle-primary toggle-sm"
+                            :checked="preferences.showSeen"
+                            @change="preferences.showSeen = $event.target.checked"
+                        />
+                    </label>
+                </div>
+
+                <div>
+                    <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60">Theme presets</h3>
+                    <div class="flex flex-wrap gap-2">
+                        <button
+                            v-for="preset in CHAT_THEME_PRESETS"
+                            :key="preset.value"
+                            type="button"
+                            class="flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition"
+                            :class="isPresetActive(preset) ? 'border-primary bg-primary/10 text-primary' : 'border-base-300 hover:bg-base-200'"
+                            @click="applyThemePreset(preset)"
+                        >
+                            <span class="chat-surface h-4 w-4 rounded-full border border-base-300" :data-chat-bg="preset.background"></span>
+                            {{ preset.label }}
+                        </button>
+                    </div>
+                </div>
+
                 <div>
                     <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60">Chat background</h3>
                     <div class="grid grid-cols-2 gap-2">
@@ -335,66 +466,65 @@ const messageExcerpt = (message) => (message?.body || '').slice(0, 120);
                         </button>
                     </div>
                 </div>
-
-                <label class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-base-300 px-3 py-2">
-                    <span class="text-sm">Show seen indicators</span>
-                    <input
-                        type="checkbox"
-                        class="toggle toggle-primary toggle-sm"
-                        :checked="preferences.showSeen"
-                        @change="preferences.showSeen = $event.target.checked"
-                    />
-                </label>
             </section>
 
             <!-- Media -->
-            <section v-else-if="activeTab === 'media'" class="space-y-3">
+            <section v-else-if="activeTab === 'media'" class="space-y-4">
                 <p v-if="galleryLoading" class="text-xs text-base-content/60">Loading media…</p>
-                <p v-else-if="!gallery.media.length" class="text-xs text-base-content/60">No photos or videos shared yet.</p>
-                <div v-else class="grid grid-cols-3 gap-1.5">
-                    <template v-for="message in gallery.media" :key="message.id">
-                        <a
-                            v-for="item in mediaItems(message).filter((entry) => isImageItem(entry) || isVideoItem(entry))"
-                            :key="`${message.id}-${item.id}`"
-                            :href="item.media_url || `/storage/${item.media_path}`"
-                            target="_blank"
-                            rel="noopener"
-                            class="relative aspect-square overflow-hidden rounded-lg bg-base-200"
-                        >
-                            <img
-                                v-if="isImageItem(item)"
-                                :src="item.media_url || `/storage/${item.media_path}`"
-                                alt=""
-                                loading="lazy"
-                                class="h-full w-full object-cover"
-                            />
-                            <span v-else class="grid h-full w-full place-items-center text-base-content/60">
-                                <LucideIcons name="play" class="h-5 w-5" />
-                            </span>
-                        </a>
-                    </template>
-                </div>
+                <p v-else-if="!mediaEntriesByDate.length" class="text-xs text-base-content/60">No photos or videos shared yet.</p>
+                <template v-else>
+                    <div v-for="group in mediaEntriesByDate" :key="group.key" class="space-y-1.5">
+                        <p class="sticky top-0 z-1 rounded-full bg-base-100/90 px-2 py-1 text-[11px] font-medium text-base-content/60 backdrop-blur">
+                            {{ group.label }}
+                        </p>
+
+                        <div class="grid grid-cols-3 gap-1.5">
+                            <button
+                                v-for="entry in group.entries"
+                                :key="entry.key"
+                                type="button"
+                                class="relative aspect-square overflow-hidden rounded-lg bg-base-200 transition hover:ring-2 hover:ring-primary/50"
+                                :title="`Jump to ${formatTime(entry.message.created_at)}`"
+                                @click="jumpToMessage(entry.message)"
+                            >
+                                <img
+                                    v-if="isImageItem(entry.item)"
+                                    :src="entry.item.media_url || `/storage/${entry.item.media_path}`"
+                                    alt=""
+                                    loading="lazy"
+                                    class="h-full w-full object-cover"
+                                />
+                                <span v-else class="grid h-full w-full place-items-center text-base-content/60">
+                                    <LucideIcons name="play" class="h-5 w-5" />
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+                </template>
             </section>
 
             <!-- Files -->
-            <section v-else-if="activeTab === 'files'" class="space-y-2">
+            <section v-else-if="activeTab === 'files'" class="space-y-4">
                 <p v-if="galleryLoading" class="text-xs text-base-content/60">Loading files…</p>
-                <p v-else-if="!gallery.files.length" class="text-xs text-base-content/60">No files shared yet.</p>
+                <p v-else-if="!fileEntriesByDate.length" class="text-xs text-base-content/60">No files shared yet.</p>
                 <template v-else>
-                    <template v-for="message in gallery.files" :key="message.id">
-                        <a
-                            v-for="item in fileItems(message)"
-                            :key="`${message.id}-${item.id}`"
-                            :href="item.media_url || `/storage/${item.media_path}`"
-                            target="_blank"
-                            rel="noopener"
-                            class="flex items-center gap-2 rounded-lg border border-base-300 px-3 py-2 text-sm hover:bg-base-200"
+                    <div v-for="group in fileEntriesByDate" :key="group.key" class="space-y-1.5">
+                        <p class="sticky top-0 z-1 rounded-full bg-base-100/90 px-2 py-1 text-[11px] font-medium text-base-content/60 backdrop-blur">
+                            {{ group.label }}
+                        </p>
+
+                        <button
+                            v-for="entry in group.entries"
+                            :key="entry.key"
+                            type="button"
+                            class="flex w-full items-center gap-2 rounded-lg border border-base-300 px-3 py-2 text-left text-sm hover:bg-base-200"
+                            @click="jumpToMessage(entry.message)"
                         >
                             <LucideIcons name="file" class="h-4 w-4 shrink-0 text-base-content/60" />
-                            <span class="min-w-0 flex-1 truncate">{{ item.media_path?.split('/').pop() || 'Attachment' }}</span>
-                            <span class="text-xs text-base-content/50">{{ formatTime(message.created_at) }}</span>
-                        </a>
-                    </template>
+                            <span class="min-w-0 flex-1 truncate">{{ entry.item.media_path?.split('/').pop() || 'Attachment' }}</span>
+                            <span class="text-xs text-base-content/50">{{ formatTime(entry.message.created_at) }}</span>
+                        </button>
+                    </div>
                 </template>
             </section>
 
@@ -446,40 +576,13 @@ const messageExcerpt = (message) => (message?.body || '').slice(0, 120);
                     :key="message.id"
                     type="button"
                     class="block w-full rounded-lg border border-base-300 px-3 py-2 text-left text-sm hover:bg-base-200"
-                    @click="emit('close')"
+                    @click="jumpToMessage(message)"
                 >
                     <span class="block truncate">{{ message.body || 'Attachment' }}</span>
                     <span class="text-xs text-base-content/50">
                         {{ message.sender?.dname || message.sender?.username }} · {{ formatTime(message.created_at) }}
                     </span>
                 </button>
-            </section>
-
-            <!-- Nicknames -->
-            <section v-else-if="activeTab === 'nicknames'" class="space-y-2">
-                <p class="text-xs text-base-content/60">Nicknames are private to you and only change what you see.</p>
-                <label
-                    v-for="participant in participants"
-                    :key="participant.id"
-                    class="flex items-center gap-2 rounded-lg border border-base-300 px-2 py-2"
-                >
-                    <img
-                        :src="participant.profile_picture_url || '/images/avatar/default.jpg'"
-                        alt=""
-                        class="h-8 w-8 rounded-full object-cover"
-                    />
-                    <div class="min-w-0 flex-1">
-                        <p class="truncate text-xs font-semibold">{{ participant.dname || participant.username }}</p>
-                        <input
-                            :value="preferences.nicknames[participant.id] || ''"
-                            type="text"
-                            maxlength="40"
-                            class="input input-ghost input-xs h-6 w-full px-0"
-                            :placeholder="participant.dname || participant.username"
-                            @change="setNickname(participant.id, $event.target.value)"
-                        />
-                    </div>
-                </label>
             </section>
 
             <!-- Group management -->

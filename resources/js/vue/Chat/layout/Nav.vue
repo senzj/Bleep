@@ -445,7 +445,7 @@ const openOnlinePerson = (person) => {
 						<div class="min-w-0 flex-1">
 							<div class="flex items-baseline justify-between gap-2">
 								<div class="flex min-w-0 items-baseline gap-1.5">
-									<p class="truncate text-sm font-semibold">
+									<p class="truncate text-sm" :class="item.conversation.unread_count > 0 ? 'font-bold' : 'font-semibold'">
 										{{ conversationTitle(item.conversation) }}
 									</p>
 									<p
@@ -468,7 +468,8 @@ const openOnlinePerson = (person) => {
 
 								<span
 									v-if="item.conversation.unread_count > 0"
-									class="badge badge-primary badge-sm shrink-0 font-semibold"
+									class="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[0.625rem] font-bold text-white"
+									:aria-label="`${item.conversation.unread_count} unread messages`"
 								>
 									{{ item.conversation.unread_count > 99 ? '99+' : item.conversation.unread_count }}
 								</span>

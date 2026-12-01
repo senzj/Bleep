@@ -1,10 +1,11 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Message from './layout/Message.vue';
 import Nav from './layout/Nav.vue';
 import CreateGroupChat from './components/modals/CreateGroupChat.vue';
 import ChatSettings from './components/settings/ChatSettings.vue';
 import { useMessageStore } from './store/useMessageStore';
+import { requestMessageJump } from './composables/useMessageJump';
 
 const store = useMessageStore();
 
@@ -44,6 +45,20 @@ const goBackToNav = () => {
 
     mobileView.value = 'nav';
     window.history.replaceState({}, '', '/chat');
+};
+
+// Jump from a settings gallery/search result to the original message. The
+// settings panel stays open; only the transcript moves and highlights.
+const onJumpToMessage = async ({ messageId, conversationId } = {}) => {
+    if (!messageId) return;
+
+    if (conversationId && Number(conversationId) !== Number(store.state.activeConversationId)) {
+        await store.selectConversation(Number(conversationId), { historyMode: 'replace' });
+        openChat();
+        await nextTick();
+    }
+
+    requestMessageJump(messageId, conversationId);
 };
 
 const onPopState = () => {
@@ -116,8 +131,11 @@ const handleUrlNavigation = async (isPopState = false) => {
         return;
     }
 
-    // Default: restore from localStorage or select first conversation
-    const storedId = Number(localStorage.getItem('chat_active_conversation_id') || 0);
+    // Default: restore from localStorage or select first conversation.
+    // Phones open on the list; restoring in the background would clear unread
+    // badges for a conversation the member has not actually opened.
+    const desktop = window.matchMedia('(min-width: 768px)').matches;
+    const storedId = desktop ? Number(localStorage.getItem('chat_active_conversation_id') || 0) : 0;
     if (storedId && store.state.conversations.length > 0) {
         const conversationExists = store.state.conversations.some(c => Number(c.id) === storedId);
         if (conversationExists) {
@@ -158,7 +176,7 @@ const handleUrlNavigation = async (isPopState = false) => {
             v-if="settingsOpen && activeConversation"
             class="chat-settings-panel fixed inset-y-0 right-0 z-50 w-[92vw] max-w-sm shadow-2xl lg:static lg:z-auto lg:w-auto lg:max-w-none lg:shadow-none"
         >
-            <ChatSettings :conversation="activeConversation" @close="settingsOpen = false" />
+            <ChatSettings :conversation="activeConversation" @close="settingsOpen = false" @jump-to-message="onJumpToMessage" />
         </div>
 
         <CreateGroupChat

@@ -23,6 +23,35 @@ const canTalk = computed(() => !sending.value && Boolean(store.state.activeConve
 const canSendText = computed(() => Boolean(store.state.activeConversationId));
 const isVoiceMode = computed(() => inputMode.value === 'voice');
 
+// Reply previews show the message body when there is one, otherwise the kind
+// of attachment instead of a generic "(media)" placeholder.
+const replyPreview = computed(() => {
+	const reply = store.state.replyToMessage;
+	if (!reply) return '';
+
+	if (reply.body) return reply.body;
+
+	const items = Array.isArray(reply.media_items) && reply.media_items.length
+		? reply.media_items
+		: (reply.media_path || reply.media_url
+			? [{ media_kind: reply.media_kind, media_type: reply.media_type }]
+			: []);
+
+	if (!items.length) return 'Message';
+
+	const label = (item) => {
+		const type = item.media_type || '';
+		const kind = item.media_kind || '';
+		if (kind === 'voice' || type.startsWith('audio/webm')) return 'Voice message';
+		if (type.startsWith('image/')) return 'Photo';
+		if (type.startsWith('video/')) return 'Video';
+		if (kind === 'audio' || type.startsWith('audio/')) return 'Audio file';
+		return 'File';
+	};
+
+	return items.length > 1 ? `${items.length} attachments` : label(items[0]);
+});
+
 const mentionCandidates = computed(() => {
 	const conversation = store.activeConversation.value;
 	if (!conversation) return [];
@@ -264,7 +293,7 @@ const toggleInputMode = () => {
 			class="pointer-events-none absolute inset-1 z-30 flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-primary bg-base-100/90 text-primary"
 		>
 			<LucideIcons name="upload-cloud" class="h-6 w-6" />
-			<span class="text-xs font-semibold">Drop to attach media</span>
+			<span class="text-xs font-semibold">Drag &amp; drop here to upload media</span>
 		</div>
 
 		<!-- Reply preview bar -->
@@ -274,7 +303,7 @@ const toggleInputMode = () => {
 					Replying to {{ store.state.replyToMessage.sender?.dname || store.state.replyToMessage.sender?.username || 'User' }}
 				</p>
 				<p class="text-xs opacity-60 truncate">
-					{{ store.state.replyToMessage.body || '(media)' }}
+					{{ replyPreview }}
 				</p>
 			</div>
 			<button type="button" class="btn btn-ghost btn-xs btn-circle shrink-0" @click="store.clearReplyTo()">

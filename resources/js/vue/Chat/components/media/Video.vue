@@ -5,6 +5,8 @@ import LucideIcons from '../../../LucideIcons.vue';
 const props = defineProps({
 	src: { type: String, required: true },
 	type: { type: String, default: 'video/mp4' },
+	// Fill an aspect-ratio tile so mixed media rows line up.
+	fill: { type: Boolean, default: false },
 });
 
 const videoRef = ref(null);
@@ -42,7 +44,7 @@ onUnmounted(() => videoRef.value?.pause());
 </script>
 
 <template>
-	<div ref="wrapperRef" data-bleep-media class="w-full">
+	<div ref="wrapperRef" data-bleep-media class="h-full w-full">
 		<!-- Hidden element for media modal to pick up -->
 		<div
 			class="hidden"
@@ -54,12 +56,13 @@ onUnmounted(() => videoRef.value?.pause());
 
 		<!-- Visible video player -->
 		<div
-			class="relative w-full cursor-pointer overflow-hidden rounded-xl"
+			class="relative h-full w-full cursor-pointer overflow-hidden rounded-xl"
 			@click="handleVideoClick"
 		>
 			<video
 				ref="videoRef"
-				class="block max-h-[70vh] w-full rounded-xl bg-black"
+				class="block h-full w-full rounded-xl bg-black"
+				:class="fill ? 'object-cover' : 'max-h-[70vh]'"
 				:src="src"
 				preload="metadata"
 				playsinline

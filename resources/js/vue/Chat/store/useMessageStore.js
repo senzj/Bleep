@@ -57,6 +57,16 @@ const ACTIVE_CONV_KEY = 'chat_active_conversation_id';
 const lastReadMarkerByConversation = {};
 let conversationsRefreshTimer = null;
 
+// A conversation only counts as "seen" when its transcript is actually on
+// screen. On phones the chat pane is hidden behind the list, so messages that
+// arrive while the list is open must stay unread.
+const transcriptIsVisible = () => {
+    if (typeof window === 'undefined') return true;
+
+    return window.matchMedia('(min-width: 768px)').matches
+        || document.body?.dataset?.chatView === 'chat';
+};
+
 const ensureConversationArrays = (conversationId) => {
     if (!state.messagesByConversation[conversationId]) {
         state.messagesByConversation[conversationId] = [];
@@ -426,7 +436,7 @@ const subscribeConversation = (conversationId) => {
         upsertMessage(conversationId, event.message);
         playReceiveSound();
 
-        if (Number(state.activeConversationId) === Number(conversationId)) {
+        if (Number(state.activeConversationId) === Number(conversationId) && transcriptIsVisible()) {
             markConversationRead(conversationId);
         }
     });
@@ -1093,7 +1103,7 @@ const init = async ({ currentUserId, currentUsername, sendSound, receiveSound })
             upsertMessage(conversationId, message);
             scheduleConversationRefresh();
 
-            if (Number(state.activeConversationId) === conversationId) {
+            if (Number(state.activeConversationId) === conversationId && transcriptIsVisible()) {
                 markConversationRead(conversationId);
             }
         });

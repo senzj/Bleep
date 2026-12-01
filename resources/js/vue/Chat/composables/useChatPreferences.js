@@ -18,6 +18,15 @@ export const CHAT_BACKGROUNDS = [
     { value: 'night', label: 'Night' },
 ];
 
+// One-tap combinations of background + bubble colour.
+export const CHAT_THEME_PRESETS = [
+    { value: 'classic', label: 'Classic', background: 'default', bubbleStyle: 'default' },
+    { value: 'midnight', label: 'Midnight', background: 'night', bubbleStyle: 'mono' },
+    { value: 'sand', label: 'Sand', background: 'warm', bubbleStyle: 'ember' },
+    { value: 'mint', label: 'Mint', background: 'dots', bubbleStyle: 'mint' },
+    { value: 'graph', label: 'Graph', background: 'grid', bubbleStyle: 'grape' },
+];
+
 const defaults = () => ({
     background: 'default',
     bubbleStyle: 'default',
@@ -74,6 +83,13 @@ export const useChatPreferences = () => {
         }
     };
 
+    const applyThemePreset = (preset) => {
+        if (!preset) return;
+
+        preferences.background = preset.background;
+        preferences.bubbleStyle = preset.bubbleStyle;
+    };
+
     const reset = () => {
         preferences.background = 'default';
         preferences.bubbleStyle = 'default';
@@ -87,6 +103,7 @@ export const useChatPreferences = () => {
         nicknameFor,
         displayName,
         setNickname,
+        applyThemePreset,
         reset,
     };
 };

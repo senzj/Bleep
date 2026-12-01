@@ -27,11 +27,11 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
-    deliveredAvatars: {
-        type: Array,
-        default: () => [],
-    },
     showAvatar: {
+        type: Boolean,
+        default: true,
+    },
+    showSenderName: {
         type: Boolean,
         default: true,
     },
@@ -390,7 +390,7 @@ onUnmounted(() => {
 
 <template>
     <div
-        class="relative group/msg w-full"
+        class="relative group/msg w-full min-w-0"
         :class="{ 'highlighted-message': highlighted }"
         @pointerdown="onPointerDown"
         @pointerup="cancelLongPress"
@@ -458,13 +458,13 @@ onUnmounted(() => {
                 </div>
 
                 <div class="chat-header gap-3 flex items-center">
-                    <span v-if="!mine && props.showAvatar" class="text-sm font-semibold">
+                    <span v-if="!mine && showSenderName && props.showAvatar" class="text-sm font-semibold">
                         {{ senderLabel }}
                     </span>
                 </div>
 
                 <!-- Reply + Message bubbles wrapper (flex column to stack vertically) -->
-                <div class="flex w-full flex-col gap-1" :class="mine ? 'items-end' : 'items-start'">
+                <div class="flex w-full min-w-0 flex-col gap-1" :class="mine ? 'items-end' : 'items-start'">
                     <!-- Reply preview above the message bubble (hidden if deleted) -->
                     <MessageReply
                         v-if="!isDeleted"
@@ -571,6 +571,6 @@ onUnmounted(() => {
         </div>
 
         <!-- Seen avatars (hidden for deleted messages) -->
-        <MessageSeen v-if="!isDeleted && preferences.showSeen" :message="message" :seen-avatars="seenAvatars" :delivered-avatars="deliveredAvatars" :mine="mine" />
+        <MessageSeen v-if="!isDeleted && preferences.showSeen" :message="message" :seen-avatars="seenAvatars" :mine="mine" />
     </div>
 </template>

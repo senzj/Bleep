@@ -1,8 +1,9 @@
 <script setup>
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import MessageBubble from './MessageBubble.vue';
 import LucideIcons from '../../../LucideIcons.vue';
 import { LucideMessageCircleMore } from 'lucide-vue-next';
+import { consumeMessageJump, pendingJump } from '../../composables/useMessageJump';
 
 const props = defineProps({
 	messages: {
@@ -64,6 +65,26 @@ const scrollToMessage = (messageId) => {
 	}
 };
 
+// A jump requested from chat settings waits here until the target row exists.
+let pendingJumpId = null;
+
+const tryPendingJump = () => {
+	if (!pendingJumpId) {
+		const pending = consumeMessageJump();
+		if (!pending) return false;
+
+		pendingJumpId = pending.messageId;
+	}
+
+	const target = listRef.value?.querySelector(`[data-message-id="${pendingJumpId}"]`);
+	if (!target) return false; // Older messages may still be arriving.
+
+	scrollToMessage(pendingJumpId);
+	pendingJumpId = null;
+
+	return true;
+};
+
 const listRef = ref(null);
 const contentRef = ref(null);
 const initialized = ref(false);
@@ -116,6 +137,10 @@ const seenAvatarsByMessageId = computed(() => {
 
 	participants.forEach((participant) => {
 		const uid = Number(participant.id);
+
+		// Never draw a read receipt for the viewer themselves.
+		if (uid === Number(props.currentUserId)) return;
+
 		let latestReadMessage = null;
 		let latestReadAt = participant.last_read_at || null;
 
@@ -171,57 +196,6 @@ const seenAvatarsByMessageId = computed(() => {
 	return result;
 });
 
-// Delivered receipts follow the same "latest message per participant" rule as
-// seen receipts: show the participant on the newest message they received but
-// have not read yet.
-const deliveredAvatarsByMessageId = computed(() => {
-	const result = new Map();
-	const participants = props.participants || [];
-	const messageList = props.messages || [];
-	const currentUserId = Number(props.currentUserId || 0);
-
-	participants.forEach((participant) => {
-		const uid = Number(participant.id);
-		if (uid === currentUserId) return;
-
-		let latestDelivered = null;
-
-		for (let i = messageList.length - 1; i >= 0; i--) {
-			const message = messageList[i];
-
-			if (Number(message.sender_id) !== currentUserId) continue;
-			if (!Array.isArray(message.delivered_to)) continue;
-
-			const delivered = message.delivered_to.find((entry) => Number(entry.id) === uid);
-			if (!delivered) continue;
-
-			const seen = Array.isArray(message.seen_by)
-				? message.seen_by.find((entry) => Number(entry.id) === uid)
-				: null;
-			if (seen) continue;
-
-			latestDelivered = message;
-			break;
-		}
-
-		if (!latestDelivered) return;
-
-		if (!result.has(latestDelivered.id)) {
-			result.set(latestDelivered.id, []);
-		}
-
-		result.get(latestDelivered.id).push({
-			id: participant.id,
-			profile_picture_url: participant.profile_picture_url,
-			dname: participant.dname,
-			username: participant.username,
-			delivered_at: latestDelivered.delivered_to.find((entry) => Number(entry.id) === uid)?.delivered_at || null,
-		});
-	});
-
-	return result;
-});
-
 const groupedMessages = computed(() => {
 	const groups = [];
 	const indexByKey = new Map();
@@ -254,6 +228,9 @@ const ready = computed(() => props.messages.length > 0);
 
 // Only offer the shortcut once the reader has actually left the newest message.
 const showJumpToLatest = computed(() => ready.value && !isAtBottom.value);
+
+// One-to-one threads never repeat the sender's name above every bubble.
+const isGroupConversation = computed(() => (props.participants || []).length > 2);
 
 const bottomRef = ref(null);
 
@@ -301,6 +278,15 @@ const onScroll = () => {
 const initialScroll = async () => {
 	isAtBottom.value = true;
 	pendingPrependAdjust.value = null;
+
+	// A settings jump decides where to land; do not fight it with a bottom pin.
+	if (pendingJump.value) {
+		await nextTick();
+		tryPendingJump();
+		initialized.value = true;
+		return;
+	}
+
 	startSettle();
 
 	await nextTick();
@@ -368,6 +354,12 @@ watch(() => props.messages.length, async (newLength, oldLength) => {
 	const el = listRef.value;
 	if (!el) return;
 
+	// A pending settings jump always wins over "follow the newest message".
+	if (pendingJumpId && tryPendingJump()) {
+		pendingPrependAdjust.value = null;
+		return;
+	}
+
 	// Older messages were loaded: keep the reader where they were.
 	if (pendingPrependAdjust.value) {
 		const { height, top } = pendingPrependAdjust.value;
@@ -382,6 +374,17 @@ watch(() => props.messages.length, async (newLength, oldLength) => {
 		isAtBottom.value = true;
 		scrollToBottom();
 	}
+});
+
+// A jump requested while this conversation is already open.
+watch(pendingJump, async () => {
+	await nextTick();
+	tryPendingJump();
+});
+
+onMounted(() => {
+	// The list may already be rendered when a jump request arrives at mount.
+	tryPendingJump();
 });
 
 onUnmounted(() => {
@@ -432,8 +435,8 @@ onUnmounted(() => {
 						:message="message"
 						:mine="Number(message.sender_id) === Number(currentUserId)"
 						:show-avatar="index === group.messages.length - 1 || Number(group.messages[index + 1]?.sender_id) !== Number(message.sender_id)"
+						:show-sender-name="isGroupConversation"
 						:seen-avatars="seenAvatarsByMessageId.get(message.id) || []"
-						:delivered-avatars="deliveredAvatarsByMessageId.get(message.id) || []"
 						:highlighted="highlightedMessageId === message.id"
 						@edit-message="onEditMessage"
 						@delete-message="onDeleteMessage"

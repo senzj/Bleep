@@ -6,12 +6,16 @@ it('keeps own message bubbles flush with the transcript edge', function () {
 
     // The bubble column fills the row so short bubbles size to their text.
     expect($bubble)
-        ->toContain('flex w-full flex-col gap-1')
+        ->toContain('flex w-full min-w-0 flex-col gap-1')
         ->not->toContain('min-w-30');
 
     // Own messages carry no avatar, so daisyUI's reserved avatar column must
     // not push the bubble away from the right edge.
-    expect($css)
+    $chatCss = file_get_contents(resource_path('css/layout/chat.css'));
+
+    expect($css)->toContain("@import './layout/chat.css';");
+
+    expect($chatCss)
         ->toContain('.chat-end {')
         ->toContain('grid-template-columns: 1fr;')
         ->toContain('.chat-end .chat-image {');
