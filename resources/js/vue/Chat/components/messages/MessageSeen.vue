@@ -26,9 +26,10 @@ const { displayName } = useChatPreferences();
 const MAX_NAMES = 8;
 
 const seenViewers = computed(() => {
-    const source = props.seenAvatars.length
-        ? props.seenAvatars
-        : (Array.isArray(props.message?.seen_by) ? props.message.seen_by : []);
+    // The server list is the truth for this exact message. The fallback covers
+    // optimistic messages that only carry a realtime reader push.
+    const fromMessage = Array.isArray(props.message?.seen_by) ? props.message.seen_by : [];
+    const source = fromMessage.length ? fromMessage : props.seenAvatars;
 
     const senderId = Number(props.message?.sender_id);
     const viewerId = Number(store.state.currentUserId);

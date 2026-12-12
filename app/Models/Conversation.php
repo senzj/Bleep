@@ -130,13 +130,10 @@ class Conversation extends Model
      */
     public function directParticipantIds(): array
     {
-        return $this->activeParticipants()
-            ->orderByPivot('joined_at')
-            ->orderBy('users.id')
-            ->limit(2)
-            ->pluck('users.id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+        // Use the same creator-first rule as the receipt formatter. Sorting by
+        // join time alone could drop the creator when an old stray pivot row
+        // joined earlier.
+        return $this->activeParticipantIds($this->activeParticipants()->get());
     }
 
     /**

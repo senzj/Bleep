@@ -142,6 +142,59 @@ it('does not let a direct conversation be turned into a group', function () {
     expect($conversation->fresh()->participants()->count())->toBe(2);
 });
 
+it('keeps the creator in a direct conversation even when a stray pivot joined first', function () {
+    Event::fake();
+
+    $stray = User::factory()->create();
+    $bob = User::factory()->create();
+    $creator = User::factory()->create();
+
+    $conversation = Conversation::create([
+        'is_group' => false,
+        'creator_id' => $creator->id,
+    ]);
+
+    $conversation->participants()->attach([
+        $bob->id => ['role' => 'member', 'joined_at' => now()->subHour()],
+        $stray->id => ['role' => 'member', 'joined_at' => now()],
+        $creator->id => ['role' => 'member', 'joined_at' => now()->addMinute()],
+    ]);
+
+    $message = Message::create([
+        'conversation_id' => $conversation->id,
+        'sender_id' => $bob->id,
+        'body' => 'Still a direct message',
+    ]);
+
+    $this->actingAs($creator)
+        ->getJson("/chat/conversations/{$conversation->id}/messages")
+        ->assertOk()
+        ->assertJsonFragment(['body' => 'Still a direct message']);
+
+    $this->actingAs($creator)
+        ->postJson('/messages', [
+            'conversation_id' => $conversation->id,
+            'body' => 'Creator reply',
+        ])
+        ->assertCreated();
+
+    $this->actingAs($stray)
+        ->getJson("/chat/conversations/{$conversation->id}/messages")
+        ->assertForbidden();
+
+    expect($conversation->directParticipantIds())
+        ->toHaveCount(2)
+        ->toContain($creator->id, $bob->id)
+        ->not->toContain($stray->id);
+
+    $payload = $this->actingAs($creator)
+        ->getJson("/chat/conversations/{$conversation->id}/messages")
+        ->assertOk()
+        ->json('data.0');
+
+    expect($payload['id'])->toBe($message->id);
+});
+
 it('keeps delivery and seen state to the two people in a direct conversation', function () {
     Event::fake();
 

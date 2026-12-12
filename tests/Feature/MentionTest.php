@@ -33,6 +33,7 @@ it('extracts mention usernames without matching emails or words', function () {
     expect(MentionService::usernames('hey @alice and @bob.doe, mail me at me@example.com'))
         ->toBe(['alice', 'bob.doe'])
         ->and(MentionService::usernames('@alice @alice again'))->toBe(['alice'])
+        ->and(MentionService::usernames('ask @mary-jane about it'))->toBe(['mary-jane'])
         ->and(MentionService::usernames(null))->toBe([]);
 });
 
@@ -142,7 +143,8 @@ it('renders mentions in bold without binding html', function () {
 
     expect($util)
         ->toContain('export function mentionSegments')
-        ->toContain('mention: true');
+        ->toContain('mention: true')
+        ->toContain('A-Za-z0-9_.-');
 
     expect($chat)
         ->toContain("import { mentionSegments } from '../../../../utils/mentions.js'")

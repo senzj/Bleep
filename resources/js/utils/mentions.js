@@ -5,7 +5,7 @@
  * look like a mention so the UI can bold them without ever binding HTML.
  */
 
-const MENTION_PATTERN = /@[A-Za-z0-9_.]{1,32}/g;
+const MENTION_PATTERN = /@[A-Za-z0-9_.-]{1,32}/g;
 
 /**
  * Split text into `{ text, mention }` runs.
@@ -29,7 +29,7 @@ export function mentionSegments(text) {
         const start = match.index;
 
         // Ignore an @ inside a word or an email address.
-        if (start > 0 && /[A-Za-z0-9_.]/.test(body[start - 1])) {
+        if (start > 0 && /[A-Za-z0-9_.-]/.test(body[start - 1])) {
             continue;
         }
 

@@ -33,6 +33,15 @@ it('puts reactions under the bubble and the receipt below the clock', function (
         ->toContain('class="chat-footer mt-1 flex w-full flex-wrap items-center');
 });
 
+it('uses the server reader list for the exact message', function () {
+    $seen = file_get_contents(resource_path('js/vue/Chat/components/messages/MessageSeen.vue'));
+
+    // A reader who went on to read a newer message must still count here.
+    expect($seen)
+        ->toContain('const fromMessage = Array.isArray(props.message?.seen_by)')
+        ->toContain('const source = fromMessage.length ? fromMessage : props.seenAvatars');
+});
+
 it('lists readers by name and only compacts after eight people', function () {
     $seen = file_get_contents(resource_path('js/vue/Chat/components/messages/MessageSeen.vue'));
 
