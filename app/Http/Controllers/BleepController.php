@@ -96,7 +96,9 @@ class BleepController extends Controller
             'message.required_without_all' => 'Write something or attach media.',
             'media.required_without_all' => 'Attach media or write a message.',
             'media.max' => 'You can upload up to 9 files.',
-            'media.*.mimetypes' => 'Only images (jpg, png, webp, gif), videos (mp4, webm), or audio (mp3, wav) are allowed.',
+            'media.*.mimes' => 'Only these file types are allowed: '.implode(', ', config('media.extensions', [])).'.',
+            'media.*.uploaded' => 'One of the files could not be uploaded. It may be larger than the server accepts.',
+            'media.*.file' => 'One of the files could not be uploaded. Please try again.',
             'media.*.max' => "Each file must be at most {$maxFileLabel}.",
         ]);
 
@@ -218,7 +220,9 @@ class BleepController extends Controller
         ], [
             'message.max' => 'Your bleep is too long! Keep it under 255 characters.',
             'media.max' => 'You can upload up to 9 files.',
-            'media.*.mimetypes' => 'Only images (jpg, png, webp, gif), videos (mp4, webm), or audio (mp3, wav) are allowed.',
+            'media.*.mimes' => 'Only these file types are allowed: '.implode(', ', config('media.extensions', [])).'.',
+            'media.*.uploaded' => 'One of the files could not be uploaded. It may be larger than the server accepts.',
+            'media.*.file' => 'One of the files could not be uploaded. Please try again.',
             'media.*.max' => "Each file must be at most {$maxFileLabel}.",
         ]);
 

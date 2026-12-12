@@ -197,6 +197,32 @@
                         <p class="text-sm text-base-content/70">Number of bleeps to load at a time.</p>
                     </div>
 
+                    {{-- Video skip step --}}
+                    <div class="form-control flex flex-col justify-center border border-base-200 p-3 rounded-lg">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <span class="label-text">Video skip step</span>
+                            <select class="select select-bordered select-sm pref-select" data-pref="video_skip_seconds">
+                                <option value="5" {{ (int) $preferences->video_skip_seconds === 5 ? 'selected' : '' }}>5 seconds</option>
+                                <option value="10" {{ (int) $preferences->video_skip_seconds === 10 ? 'selected' : '' }}>10 seconds</option>
+                                <option value="15" {{ (int) $preferences->video_skip_seconds === 15 ? 'selected' : '' }}>15 seconds</option>
+                                <option value="30" {{ (int) $preferences->video_skip_seconds === 30 ? 'selected' : '' }}>30 seconds</option>
+                            </select>
+                        </div>
+                        <p class="text-sm text-base-content/70">How far a double-tap or arrow key jumps. Repeated jumps stack up to 30 seconds.</p>
+                    </div>
+
+                    {{-- Video hold speed --}}
+                    <div class="form-control flex flex-col justify-center border border-base-200 p-3 rounded-lg">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <span class="label-text">Video hold speed</span>
+                            <select class="select select-bordered select-sm pref-select" data-pref="video_hold_speed">
+                                <option value="2" {{ (int) $preferences->video_hold_speed === 2 ? 'selected' : '' }}>2×</option>
+                                <option value="3" {{ (int) $preferences->video_hold_speed === 3 ? 'selected' : '' }}>3×</option>
+                            </select>
+                        </div>
+                        <p class="text-sm text-base-content/70">Hold starts at 1.5× and speeds up as you slide down; this is the ceiling.</p>
+                    </div>
+
                     {{-- Off-screen media behaviour --}}
                     <div class="form-control flex flex-col justify-center border border-base-200 p-3 rounded-lg md:col-span-2">
                         <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -266,6 +292,7 @@
                         $notificationToggles = [
                             ['notify_likes', 'Likes on your bleeps', 'When someone likes a bleep you posted.'],
                             ['notify_comments', 'Comments on your bleeps', 'When someone comments on a bleep you posted.'],
+                            ['notify_mentions', 'Mentions', 'When someone @mentions you in a chat message or comment.'],
                             ['notify_replies', 'Replies to your comments', 'When someone replies to a comment you wrote.'],
                             ['notify_reposts', 'Reposts of your bleeps', 'When someone reposts one of your bleeps.'],
                             ['notify_shares', 'Shares of your bleeps', 'When someone shares a bleep of yours as a link.'],

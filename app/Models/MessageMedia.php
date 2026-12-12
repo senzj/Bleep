@@ -16,7 +16,19 @@ class MessageMedia extends Model
         'media_type',
         'media_kind',
         'media_duration',
+        'media_metadata',
+        'content_hash',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'media_metadata' => 'array',
+        ];
+    }
 
     public function message(): BelongsTo
     {

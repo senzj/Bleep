@@ -33,6 +33,13 @@
             </button>
         </div>
 
+        {{-- Fullscreen (videos only). Kept in the top bar because the custom
+             video bar can be out of reach on a small screen. --}}
+        <button id="media-modal-fullscreen" type="button" aria-label="Toggle fullscreen"
+                class="hidden btn btn-circle btn-ghost bg-transparent! text-white hover:bg-white/10! border-0!">
+            <i data-lucide="maximize" class="w-5 h-5"></i>
+        </button>
+
         {{-- Close button --}}
         <button id="media-modal-close" type="button" aria-label="Close media viewer" class="btn btn-circle btn-ghost bg-transparent! text-white hover:bg-white/10! border-0!">
             <i data-lucide="x" class="w-6 h-6"></i>

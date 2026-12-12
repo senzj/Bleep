@@ -81,6 +81,16 @@ it('merges remember me and policy consent into one checked checkbox at sign-in',
         ->and($body)->toContain('Keep me signed in');
 });
 
+it('keeps the sign-in checkbox label short so it cannot overflow on mobile', function () {
+    $body = $this->get(route('login'))->assertOk()->getContent();
+
+    expect($body)
+        ->toContain('Keep me signed in')
+        ->toContain('min-w-0')
+        ->toContain('break-words')
+        ->not->toContain('Keep me signed in and accept the');
+});
+
 it('records consent timestamps when the merged sign-in checkbox is checked', function () {
     $user = User::factory()->create([
         'username' => 'merged_consent',

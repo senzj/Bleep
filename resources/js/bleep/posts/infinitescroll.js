@@ -96,6 +96,104 @@ document.addEventListener('DOMContentLoaded', function () {
         loadingIndicator?.classList.toggle('hidden', !isLoading);
     };
 
+    // A single PHP dev server handles one request at a time, so the feed call
+    // can queue behind a media stream. Failing once and giving up is what made
+    // a phone on the LAN show "failed to load more bleeps" while desktop was
+    // fine. Retry quietly before telling the viewer anything.
+    const FEED_TIMEOUT = 20000;
+    const RETRY_DELAYS = [600, 1800];
+    const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+    const fetchFeedPage = async (page, tab) => {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), FEED_TIMEOUT);
+
+        try {
+            const response = await fetch(
+                `/bleeps/lazy-load?page=${page}&tab=${encodeURIComponent(tab)}`,
+                {
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json',
+                    },
+                    signal: controller.signal,
+                }
+            );
+
+            if (!response.ok) throw new Error('Failed to fetch bleeps');
+
+            return await response.json();
+        } finally {
+            window.clearTimeout(timer);
+        }
+    };
+
+    const fetchFeedPageWithRetry = async (panel, tab) => {
+        let lastError = null;
+
+        for (let attempt = 0; attempt <= RETRY_DELAYS.length; attempt++) {
+            try {
+                return await fetchFeedPage(getPage(panel), tab);
+            } catch (error) {
+                lastError = error;
+
+                if (attempt < RETRY_DELAYS.length) {
+                    await wait(RETRY_DELAYS[attempt]);
+                }
+            }
+        }
+
+        throw lastError || new Error('Failed to fetch bleeps');
+    };
+
+    const clearFeedError = (panel) => {
+        delete panel.dataset.loadFailed;
+        panel.querySelectorAll('[data-load-more-error]').forEach((el) => el.remove());
+    };
+
+    const showFeedError = (panel) => {
+        // Only ever one card, however many times the trigger re-fires.
+        clearFeedError(panel);
+        panel.dataset.loadFailed = 'true';
+
+        const errorDiv = document.createElement('div');
+        errorDiv.dataset.loadMoreError = '1';
+        errorDiv.className = 'alert alert-error shadow-lg my-4';
+        errorDiv.innerHTML = `
+            <div>
+                <i data-lucide="alert-circle" class="w-6 h-6"></i>
+                <span>Failed to load more bleeps. Please try again.</span>
+            </div>
+            <button type="button" class="btn btn-sm" data-load-more-dismiss>Dismiss</button>
+        `;
+        errorDiv.querySelector('[data-load-more-dismiss]')?.addEventListener('click', () => {
+            delete panel.dataset.loadFailed;
+            errorDiv.remove();
+        });
+
+        panel.appendChild(errorDiv);
+
+        if (!loadMoreBtn) {
+            loadMoreBtn = document.createElement('button');
+            loadMoreBtn.id = 'load-more-btn';
+            loadMoreBtn.className = 'btn btn-primary btn-block mt-4';
+            loadMoreBtn.innerHTML = '<i data-lucide="refresh-cw" class="w-5 h-5 mr-2"></i> Try Again';
+            loadMoreBtn.addEventListener('click', () => {
+                clearFeedError(panel);
+                loadMoreBleeps();
+            });
+            trigger.parentElement.insertBefore(loadMoreBtn, trigger);
+        } else {
+            loadMoreBtn.classList.remove('hidden');
+        }
+
+        if (window.createLucideIcons) {
+            window.createLucideIcons(panel);
+        } else if (window.lucide) {
+            window.lucide.createIcons();
+        }
+    };
+
     const triggerObserver = new IntersectionObserver((entries) => {
         entries.forEach((entry) => {
             if (entry.isIntersecting) {
@@ -169,6 +267,10 @@ document.addEventListener('DOMContentLoaded', function () {
         const tab = getTab(panel);
         if (loadingByTab[tab] || !hasMore(panel)) return;
 
+        // After a visible failure the viewer has to press Try Again, so the
+        // trigger observer cannot hammer the server while it is busy.
+        if (panel.dataset.loadFailed === 'true') return;
+
         loadingByTab[tab] = true;
 
         // First-page tab loads already show the panel's own hero placeholder.
@@ -190,19 +292,9 @@ document.addEventListener('DOMContentLoaded', function () {
         };
 
         try {
-            const response = await fetch(
-                `/bleeps/lazy-load?page=${getPage(panel)}&tab=${encodeURIComponent(tab)}`,
-                {
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'Accept': 'application/json',
-                    },
-                }
-            );
+            const data = await fetchFeedPageWithRetry(panel, tab);
 
-            if (!response.ok) throw new Error('Failed to fetch bleeps');
-
-            const data = await response.json();
+            clearFeedError(panel);
 
             if (!data.success) return;
 
@@ -279,33 +371,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } catch (error) {
             console.error('Error loading more bleeps:', error);
 
-            const errorDiv = document.createElement('div');
-            errorDiv.className = 'alert alert-error shadow-lg my-4';
-            errorDiv.innerHTML = `
-                <div>
-                    <i data-lucide="alert-circle" class="w-6 h-6"></i>
-                    <span>Failed to load more bleeps. Please try again.</span>
-                </div>
-                <button class="btn btn-sm" onclick="this.parentElement.remove()">Dismiss</button>
-            `;
-            panel.appendChild(errorDiv);
-
-            if (!loadMoreBtn) {
-                loadMoreBtn = document.createElement('button');
-                loadMoreBtn.id = 'load-more-btn';
-                loadMoreBtn.className = 'btn btn-primary btn-block mt-4';
-                loadMoreBtn.innerHTML = '<i data-lucide="refresh-cw" class="w-5 h-5 mr-2"></i> Try Again';
-                loadMoreBtn.addEventListener('click', () => loadMoreBleeps());
-                trigger.parentElement.insertBefore(loadMoreBtn, trigger);
-            } else {
-                loadMoreBtn.classList.remove('hidden');
-            }
-
-            if (window.createLucideIcons) {
-                window.createLucideIcons(panel);
-            } else if (window.lucide) {
-                window.lucide.createIcons();
-            }
+            showFeedError(panel);
         } finally {
             loadingByTab[tab] = false;
             setLoading(Object.values(loadingByTab).some(Boolean));

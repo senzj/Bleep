@@ -3,6 +3,7 @@
 namespace App\Services\Notifications;
 
 use App\Enums\NotificationType;
+use App\Models\Following;
 use App\Models\Notification;
 use Illuminate\Support\Str;
 
@@ -53,6 +54,9 @@ class NotificationPresenter
             'title' => self::title($notification, $actorName, $data),
             'body' => self::body($notification, $data),
             'details' => self::details($notification, $data),
+            'is_social' => self::isSocial($notification->type),
+            'can_message' => $actor !== null && self::actorIsFriend($notification),
+            'message_url' => route('chat.conversations.direct'),
             'url' => $url,
             'action_label' => $navigable ? self::actionLabel($notification->type) : null,
             'requires_navigation' => $navigable,
@@ -73,8 +77,14 @@ class NotificationPresenter
      */
     private static function details(Notification $notification, array $data): array
     {
+        // Likes, comments, follows and visits already say everything in the
+        // title and body. A table of "Content / Category / Received" only adds
+        // noise, so those rows get no detail list at all.
+        if (self::isSocial($notification->type)) {
+            return [];
+        }
+
         $labels = [
-            'excerpt' => 'Content',
             'reason' => 'Reason',
             'notes' => 'Notes',
             'outcome' => 'Outcome',
@@ -117,20 +127,54 @@ class NotificationPresenter
             $rows[] = ['label' => $label, 'value' => $value];
         }
 
-        if ($notification->group_count > 1) {
-            $rows[] = [
-                'label' => 'Grouped activity',
-                'value' => $notification->group_count.' related events',
-            ];
+        return $rows;
+    }
+
+    /**
+     * Social activity is described entirely by the title and body.
+     */
+    private static function isSocial(NotificationType $type): bool
+    {
+        return in_array($type, [
+            NotificationType::BleepLiked,
+            NotificationType::BleepCommented,
+            NotificationType::CommentReplied,
+            NotificationType::CommentLiked,
+            NotificationType::BleepReposted,
+            NotificationType::BleepShared,
+            NotificationType::RepostLiked,
+            NotificationType::ChatMentioned,
+            NotificationType::CommentMentioned,
+            NotificationType::UserFollowed,
+            NotificationType::UserUnfollowed,
+            NotificationType::FollowRequested,
+            NotificationType::FollowAccepted,
+            NotificationType::ProfileVisited,
+        ], true);
+    }
+
+    /**
+     * A message button is only useful when both people follow each other.
+     *
+     * No static memo here: PHP workers can serve more than one request (Octane)
+     * and tests recycle ids, so a process-wide cache would return a stale answer.
+     */
+    private static function actorIsFriend(Notification $notification): bool
+    {
+        $userId = (int) $notification->user_id;
+        $actorId = (int) ($notification->actor_id ?? 0);
+
+        if ($userId === 0 || $actorId === 0 || $userId === $actorId) {
+            return false;
         }
 
-        $rows[] = ['label' => 'Category', 'value' => $notification->category->label()];
-        $rows[] = [
-            'label' => 'Received',
-            'value' => optional($notification->created_at)->format('M j, Y \a\t g:i A') ?? '—',
-        ];
+        $links = Following::query()
+            ->whereIn('follower_id', [$userId, $actorId])
+            ->whereIn('followed_id', [$userId, $actorId])
+            ->whereColumn('follower_id', '!=', 'followed_id')
+            ->count();
 
-        return $rows;
+        return $links >= 2;
     }
 
     /**
@@ -167,6 +211,9 @@ class NotificationPresenter
             NotificationType::BleepReposted,
             NotificationType::BleepShared,
             NotificationType::RepostLiked => 'View bleep',
+
+            NotificationType::ChatMentioned => 'Open chat',
+            NotificationType::CommentMentioned => 'View comment',
 
             NotificationType::UserFollowed,
             NotificationType::UserUnfollowed,
@@ -219,6 +266,8 @@ class NotificationPresenter
             NotificationType::BleepReposted => self::aggregate($actorName, 'reposted your bleep', $count),
             NotificationType::BleepShared => self::aggregate($actorName, 'shared your bleep', $count),
             NotificationType::RepostLiked => self::aggregate($actorName, 'liked a bleep you reposted', $count),
+            NotificationType::ChatMentioned => self::aggregate($actorName, 'mentioned you in a chat', $count),
+            NotificationType::CommentMentioned => self::aggregate($actorName, 'mentioned you in a comment', $count),
             NotificationType::UserFollowed => "{$actorName} followed you",
             NotificationType::UserUnfollowed => "{$actorName} unfollowed you",
             NotificationType::FollowRequested => "{$actorName} requested to follow you",
@@ -262,7 +311,9 @@ class NotificationPresenter
             NotificationType::CommentLiked,
             NotificationType::BleepReposted,
             NotificationType::BleepShared,
-            NotificationType::RepostLiked => [$data['excerpt'] ?? null],
+            NotificationType::RepostLiked,
+            NotificationType::ChatMentioned,
+            NotificationType::CommentMentioned => [$data['excerpt'] ?? null],
 
             NotificationType::WarningIssued,
             NotificationType::AccountBanned,

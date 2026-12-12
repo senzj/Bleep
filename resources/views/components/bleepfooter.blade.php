@@ -25,6 +25,7 @@
                 data-bleep-id="{{ $bleep->id }}"
                 aria-pressed="{{ $isLiked ? 'true' : 'false' }}">
                 <i data-lucide="heart" class="w-5 h-5 align-middle group-hover:scale-110 transition-transform heart-icon"></i>
+                <i data-lucide="heart-crack" class="w-5 h-5 align-middle group-hover:scale-110 transition-transform heart-icon-broken" aria-hidden="true"></i>
                 <span class="inline sm:hidden text-xs like-count align-middle" data-bleep-id="{{ $bleep->id }}">
                     {{ $likeCount }}
                 </span>
@@ -46,7 +47,7 @@
                 x-data
                 @click.prevent="$dispatch('open-comments', { bleepId: '{{ $bleep->id }}' })"
                 data-bleep-id="{{ $bleep->id }}"
-                class="btn btn-ghost btn-xs h-8 min-h-8 leading-none whitespace-nowrap gap-1 hover:bg-blue-100/50 hover:text-blue-600 transition-colors group comment-btn">
+                class="btn btn-ghost btn-xs h-8 min-h-8 leading-none whitespace-nowrap gap-1 text-base-content/70 hover:bg-blue-100/50 hover:text-blue-600 transition-colors group comment-btn">
                 <i data-lucide="message-circle" class="w-5 h-5 align-middle group-hover:scale-110 transition-transform"></i>
                 <span class="inline sm:hidden text-xs align-middle">{{ $commentCount }}</span>
                 <span class="hidden sm:inline text-xs whitespace-nowrap align-middle">
@@ -63,7 +64,7 @@
                 data-bleep-id="{{ $bleep->id }}"
                 data-reposted="{{ $hasReposted ? '1' : '0' }}"
                 class="btn btn-ghost btn-xs h-8 min-h-8 leading-none whitespace-nowrap gap-1 group repost-btn
-                    {{ $hasReposted ? 'text-green-700 hover:bg-red-100 hover:text-red-600' : 'hover:bg-green-50 hover:text-green-600 text-gray-500' }}">
+                    {{ $hasReposted ? 'text-green-700 dark:text-green-500 hover:bg-red-100 hover:text-red-600' : 'text-base-content/70 hover:bg-green-50 hover:text-green-600' }}">
                 <i data-lucide="repeat" class="w-5 h-5 align-middle transition-transform duration-200 group-hover:scale-110 repost-icon"></i>
                 <span class="inline sm:hidden text-xs repost-meta-mobile align-middle" data-bleep-id="{{ $bleep->id }}">
                     {{ $totalRepostCount }}

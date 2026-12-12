@@ -4,8 +4,13 @@ import MessageBubble from './MessageBubble.vue';
 import LucideIcons from '../../../LucideIcons.vue';
 import { LucideMessageCircleMore } from 'lucide-vue-next';
 import { consumeMessageJump, pendingJump } from '../../composables/useMessageJump';
+import { useMessageStore } from '../../store/useMessageStore';
 
 const props = defineProps({
+	conversationId: {
+		type: Number,
+		default: 0,
+	},
 	messages: {
 		type: Array,
 		default: () => [],
@@ -34,9 +39,37 @@ const props = defineProps({
 		type: Array,
 		default: () => [],
 	},
+	error: {
+		type: String,
+		default: '',
+	},
+	selecting: {
+		type: Boolean,
+		default: false,
+	},
+	selectedIds: {
+		type: Array,
+		default: () => [],
+	},
 });
 
-const emit = defineEmits(['load-older', 'edit-message', 'delete-message', 'reply-message']);
+const emit = defineEmits(['load-older', 'edit-message', 'delete-message', 'reply-message', 'retry', 'selection-toggle', 'start-selection', 'select-message', 'forward-message']);
+
+const onSelectionToggle = (messageId) => {
+	emit('selection-toggle', messageId);
+};
+
+const onStartSelection = () => {
+	emit('start-selection');
+};
+
+const onSelectMessage = (messageId) => {
+	emit('select-message', messageId);
+};
+
+const onForwardMessage = (message) => {
+	emit('forward-message', message);
+};
 
 const onEditMessage = (payload) => {
 	emit('edit-message', payload);
@@ -67,17 +100,39 @@ const scrollToMessage = (messageId) => {
 
 // A jump requested from chat settings waits here until the target row exists.
 let pendingJumpId = null;
+let contextRequestedFor = null;
 
-const tryPendingJump = () => {
+const store = useMessageStore();
+
+const tryPendingJump = async () => {
 	if (!pendingJumpId) {
 		const pending = consumeMessageJump();
 		if (!pending) return false;
 
 		pendingJumpId = pending.messageId;
+		contextRequestedFor = null;
 	}
 
-	const target = listRef.value?.querySelector(`[data-message-id="${pendingJumpId}"]`);
-	if (!target) return false; // Older messages may still be arriving.
+	let target = listRef.value?.querySelector(`[data-message-id="${pendingJumpId}"]`);
+
+	// The hit may be older than the loaded window. Fetch the page that ends at
+	// it, then look again; the message watcher re-runs this once it lands.
+	if (!target) {
+		const targetId = pendingJumpId;
+
+		// Ask once per target; the watcher re-runs when the page arrives.
+		if (contextRequestedFor !== targetId) {
+			contextRequestedFor = targetId;
+			await store.fetchMessageContext(props.conversationId, pendingJumpId);
+		}
+
+		if (pendingJumpId !== targetId) return false;
+
+		await nextTick();
+		target = listRef.value?.querySelector(`[data-message-id="${pendingJumpId}"]`);
+	}
+
+	if (!target) return false;
 
 	scrollToMessage(pendingJumpId);
 	pendingJumpId = null;
@@ -123,74 +178,48 @@ const dateKeyFromMessage = (message) => {
 	return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
 };
 
-// For each participant, find the latest message they have read.
-// Uses two data sources for reliability:
-//   1. participant.last_read_at — find the latest message where created_at <= last_read_at
-//   2. message.seen_by arrays — find the highest message ID where the participant appears
-// Whichever yields a later message wins (handles race conditions with stale data).
+// A message only counts as read when the server has a delivery read_at for it.
+// The participant's last_read_at is deliberately ignored: it shares a second
+// with the message that triggered it, which made a fresh send look "seen".
 const seenAvatarsByMessageId = computed(() => {
 	const result = new Map(); // msgId -> person[]
-
-	const participants = props.participants || [];
-
 	const messageList = props.messages || [];
+	const latestReadByUser = new Map(); // userId -> { messageId, reader }
 
-	participants.forEach((participant) => {
-		const uid = Number(participant.id);
+	messageList.forEach((message) => {
+		if (!Array.isArray(message.seen_by)) return;
 
-		// Never draw a read receipt for the viewer themselves.
-		if (uid === Number(props.currentUserId)) return;
+		message.seen_by.forEach((reader) => {
+			const uid = Number(reader.id);
 
-		let latestReadMessage = null;
-		let latestReadAt = participant.last_read_at || null;
+			// Never draw a read receipt for the viewer themselves.
+			if (uid === Number(props.currentUserId)) return;
 
-		// Source 1: last_read_at timestamp on the participant
-		if (participant.last_read_at) {
-			const readTimestamp = new Date(participant.last_read_at).getTime();
-			if (!Number.isNaN(readTimestamp)) {
-				for (let i = messageList.length - 1; i >= 0; i--) {
-					const msg = messageList[i];
-					const msgTime = new Date(msg.created_at).getTime();
-					if (!Number.isNaN(msgTime) && msgTime <= readTimestamp) {
-						latestReadMessage = msg;
-						break; // messages are sorted ascending, so first match from end is latest
-					}
-				}
-			}
-		}
-
-		// Source 2: seen_by arrays on individual messages (fallback / supplement)
-		for (let i = messageList.length - 1; i >= 0; i--) {
-			const msg = messageList[i];
-			if (!Array.isArray(msg.seen_by)) continue;
-			const seenEntry = msg.seen_by.find((s) => Number(s.id) === uid);
-			if (seenEntry) {
-				// If this message is later than what last_read_at found, use it instead
-				if (!latestReadMessage || Number(msg.id) > Number(latestReadMessage.id)) {
-					latestReadMessage = msg;
-					latestReadAt = seenEntry.read_at || seenEntry.last_read_at || latestReadAt;
-				}
-				break; // seen_by is populated on messages up to the read point; highest ID wins
-			}
-		}
-
-		if (latestReadMessage) {
 			// A sender should not appear in seen receipts for their own message.
-			if (Number(latestReadMessage.sender_id) === uid) {
-				return;
-			}
+			if (Number(message.sender_id) === uid) return;
 
-			if (!result.has(latestReadMessage.id)) {
-				result.set(latestReadMessage.id, []);
+			const current = latestReadByUser.get(uid);
+			if (!current || Number(message.id) > Number(current.messageId)) {
+				latestReadByUser.set(uid, {
+					messageId: message.id,
+					reader,
+				});
 			}
-			result.get(latestReadMessage.id).push({
-				id: participant.id,
-				profile_picture_url: participant.profile_picture_url,
-				dname: participant.dname,
-				username: participant.username,
-				last_read_at: latestReadAt
-			});
+		});
+	});
+
+	latestReadByUser.forEach(({ messageId, reader }) => {
+		if (!result.has(messageId)) {
+			result.set(messageId, []);
 		}
+
+		result.get(messageId).push({
+			id: reader.id,
+			profile_picture_url: reader.profile_picture_url || null,
+			dname: reader.dname || null,
+			username: reader.username || null,
+			last_read_at: reader.read_at || reader.last_read_at || null,
+		});
 	});
 
 	return result;
@@ -220,14 +249,29 @@ const groupedMessages = computed(() => {
 
 // A cached conversation can render immediately while a refresh is in flight,
 // so only show the spinner when there is nothing to show yet.
-const showInitialLoader = computed(() => !props.messages.length && (!props.loaded || props.loading));
-const showEmptyState = computed(() => props.loaded && !props.loading && !props.messages.length);
+const showErrorState = computed(() => !props.messages.length && !props.loading && Boolean(props.error));
+const showInitialLoader = computed(() => !props.messages.length && !props.error && (!props.loaded || props.loading));
+const showEmptyState = computed(() => props.loaded && !props.loading && !props.messages.length && !props.error);
 
 // The message list is actually in the DOM only when this is true.
 const ready = computed(() => props.messages.length > 0);
 
 // Only offer the shortcut once the reader has actually left the newest message.
 const showJumpToLatest = computed(() => ready.value && !isAtBottom.value);
+
+// Every sender's newest message carries that sender's receipt, so the thread
+// shows the latest state for everyone instead of only the viewer's own bubble.
+const latestMessageIds = computed(() => {
+	const latestBySender = new Map();
+	(props.messages || []).forEach((message) => {
+		const senderId = Number(message.sender_id);
+		const id = Number(message.id);
+		const current = latestBySender.get(senderId);
+		if (!current || id > current) latestBySender.set(senderId, id);
+	});
+
+	return new Set(latestBySender.values());
+});
 
 // One-to-one threads never repeat the sender's name above every bubble.
 const isGroupConversation = computed(() => (props.participants || []).length > 2);
@@ -410,6 +454,15 @@ onUnmounted(() => {
 				<span>Fetching messages</span>
 			</div>
 
+			<div v-else-if="showErrorState" class="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-sm text-base-content/70">
+				<LucideIcons name="alert-triangle" :size="32" class="text-error" />
+				<span>{{ error }}</span>
+				<button type="button" class="btn btn-sm btn-outline mt-1 gap-1" @click="emit('retry')">
+					<LucideIcons name="refresh-cw" :size="14" />
+					Try again
+				</button>
+			</div>
+
 			<div v-else-if="showEmptyState" class="flex flex-1 flex-col items-center justify-center gap-2 text-sm text-base-content/70">
 				<LucideMessageCircleMore class="h-10 w-10" />
 				<span>Start a conversation by sending a message!</span>
@@ -421,9 +474,16 @@ onUnmounted(() => {
 					<span>Loading older messages…</span>
 				</div>
 
-				<template v-for="group in groupedMessages" :key="group.key">
-					<div class="sticky top-0 z-1 flex justify-center py-1">
-						<span class="bg-base-300/80 rounded-full px-3 py-1 text-[11px] font-medium">
+				<!-- Each day owns its header so the previous date is pushed out
+				     instead of stacking on top of the next one. -->
+				<div
+					v-for="group in groupedMessages"
+					:key="group.key"
+					class="chat-date-group"
+					:data-date-group="group.key"
+				>
+					<div class="sticky top-0 z-2 flex justify-center py-1">
+						<span class="bg-base-300 rounded-full px-3 py-1 text-[11px] font-medium shadow-sm">
 							{{ group.label }}
 						</span>
 					</div>
@@ -433,17 +493,25 @@ onUnmounted(() => {
 						:key="message.id"
 						:data-message-id="message.id"
 						:message="message"
+						:system="message.type === 'system'"
 						:mine="Number(message.sender_id) === Number(currentUserId)"
 						:show-avatar="index === group.messages.length - 1 || Number(group.messages[index + 1]?.sender_id) !== Number(message.sender_id)"
 						:show-sender-name="isGroupConversation"
 						:seen-avatars="seenAvatarsByMessageId.get(message.id) || []"
 						:highlighted="highlightedMessageId === message.id"
+						:show-seen-receipt="latestMessageIds.has(Number(message.id))"
+						:selecting="selecting"
+						:selected="selectedIds.map(Number).includes(Number(message.id))"
 						@edit-message="onEditMessage"
 						@delete-message="onDeleteMessage"
 						@reply="onReplyMessage"
 						@scroll-to-message="scrollToMessage"
+						@selection-toggle="onSelectionToggle"
+						@start-selection="onStartSelection"
+						@select-message="onSelectMessage"
+						@forward-message="onForwardMessage"
 					/>
-				</template>
+				</div>
 
 				<!-- Sentinel: scrolling this into view always lands on the newest message -->
 				<div ref="bottomRef" class="h-px"></div>

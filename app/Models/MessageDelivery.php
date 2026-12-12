@@ -15,6 +15,7 @@ class MessageDelivery extends Model
         'user_id',
         'delivered_at',
         'read_at',
+        'voice_heard_at',
     ];
 
     protected function casts(): array
@@ -22,7 +23,13 @@ class MessageDelivery extends Model
         return [
             'delivered_at' => 'datetime',
             'read_at' => 'datetime',
+            'voice_heard_at' => 'datetime',
         ];
+    }
+
+    public function voiceHeard(): bool
+    {
+        return $this->voice_heard_at !== null;
     }
 
     public function message(): BelongsTo

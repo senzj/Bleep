@@ -69,7 +69,11 @@ const collect = (root) => {
     }
 
     const add = (el) => {
-        if (el && !queued.has(el)) {
+        // Lucide replaces an <i> with an <svg> that keeps `data-lucide`.
+        // Re-collecting those svgs made every render replace the node again;
+        // inside a framework that owns the DOM that detaches live nodes and
+        // breaks patching (e.g. Vue's `nextSibling` on a stale anchor).
+        if (el && el.tagName !== 'svg' && !queued.has(el)) {
             queued.add(el);
             queue.push(el);
         }

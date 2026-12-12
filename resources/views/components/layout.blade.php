@@ -60,15 +60,18 @@
             $preferences = Auth::user()->getPreferences();
         }
 
-        // Visitors are not filtered: NSFW content is available to everyone.
-        $showNsfw = Auth::check() ? ($preferences?->show_nsfw ?? false) : true;
-        $blurNsfw = Auth::check() ? ($preferences?->blur_nsfw_media ?? true) : false;
+        // Visitors start with NSFW media covered. They can still reveal a post
+        // with the View button, but nothing is fetched or shown automatically.
+        $showNsfw = Auth::check() ? ($preferences?->show_nsfw ?? false) : false;
+        $blurNsfw = Auth::check() ? ($preferences?->blur_nsfw_media ?? true) : true;
         $autoplayVideos = $preferences?->autoplay_videos ?? false;
         $autoplayAudio = $preferences?->autoplay_audio ?? false;
         $mediaOffscreen = $preferences?->media_offscreen ?? 'pause';
         $mediaDownloads = $preferences?->media_downloads ?? false;
         $resumeMediaOnView = $preferences?->resume_media_on_view ?? false;
         $rememberMediaPosition = $preferences?->remember_media_position ?? true;
+        $videoSkipSeconds = $preferences?->video_skip_seconds ?? 10;
+        $videoHoldSpeed = $preferences?->video_hold_speed ?? 2;
     @endphp
 
     <body class="min-h-screen flex flex-col font-sans bg-base-300 text-base-content"
@@ -85,7 +88,9 @@
           data-media-offscreen="{{ $mediaOffscreen }}"
           data-media-downloads="{{ $mediaDownloads ? '1' : '0' }}"
           data-resume-media-on-view="{{ $resumeMediaOnView ? '1' : '0' }}"
-          data-remember-media-position="{{ $rememberMediaPosition ? '1' : '0' }}">
+          data-remember-media-position="{{ $rememberMediaPosition ? '1' : '0' }}"
+          data-video-skip-seconds="{{ $videoSkipSeconds }}"
+          data-video-hold-speed="{{ $videoHoldSpeed }}">
 
         <x-loading.loading-curtain />
 

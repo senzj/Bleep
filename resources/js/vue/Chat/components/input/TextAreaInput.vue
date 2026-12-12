@@ -1,5 +1,8 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue';
+import { useChatPreferences } from '../../composables/useChatPreferences';
+
+const { displayName } = useChatPreferences();
 
 const props = defineProps({
 	modelValue: {
@@ -116,6 +119,12 @@ const onBlur = () => {
 		mentionQuery.value = null;
 	}, 120);
 };
+
+const focus = () => {
+	inputRef.value?.focus();
+};
+
+defineExpose({ focus });
 </script>
 
 <template>
@@ -152,7 +161,7 @@ const onBlur = () => {
 						alt=""
 						class="h-6 w-6 rounded-full object-cover"
 					/>
-					<span class="min-w-0 flex-1 truncate">{{ user.dname || user.username }}</span>
+					<span class="min-w-0 flex-1 truncate">{{ displayName(user, user.username) }}</span>
 					<span class="text-xs text-base-content/50">@{{ user.username }}</span>
 				</button>
 			</li>

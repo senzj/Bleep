@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Collection;
 
 class Conversation extends Model
 {
@@ -21,6 +22,10 @@ class Conversation extends Model
         'creator_id',
         'chat_theme',
         'chat_bg',
+        'shared_theme',
+        'shared_theme_set_by',
+        'shared_theme_set_at',
+        'avatar_path',
         'last_message_at',
     ];
 
@@ -29,6 +34,8 @@ class Conversation extends Model
         return [
             'is_group' => 'boolean',
             'invite_only' => 'boolean',
+            'shared_theme' => 'array',
+            'shared_theme_set_at' => 'datetime',
             'last_message_at' => 'datetime',
         ];
     }
@@ -38,11 +45,17 @@ class Conversation extends Model
         return $this->belongsTo(User::class, 'creator_id');
     }
 
+    public function sharedThemeSetter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'shared_theme_set_by');
+    }
+
     public function participants(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'conversation_user')
             ->withPivot([
                 'role',
+                'theme_opt_out',
                 'last_read_at',
                 'left_at',
                 'joined_at',
@@ -53,6 +66,111 @@ class Conversation extends Model
                 'snoozed_until',
             ])
             ->withTimestamps();
+    }
+
+    /**
+     * Members who are still in the conversation. People who left a group keep
+     * their pivot row for history but lose access to the transcript.
+     */
+    public function activeParticipants(): BelongsToMany
+    {
+        return $this->participants()->wherePivotNull('left_at');
+    }
+
+    /**
+     * Strict membership check used by every chat endpoint and broadcast
+     * channel. A direct conversation is limited to its first two members so a
+     * stray pivot row can never turn a one-to-one thread into a group.
+     */
+    public function hasAccessFor(User|int $user): bool
+    {
+        $userId = $user instanceof User ? (int) $user->id : (int) $user;
+
+        $isActiveMember = $this->activeParticipants()
+            ->where('users.id', $userId)
+            ->exists();
+
+        if (! $isActiveMember) {
+            return false;
+        }
+
+        if ($this->is_group) {
+            return true;
+        }
+
+        return in_array($userId, $this->directParticipantIds(), true);
+    }
+
+    /**
+     * Left group members keep read-only access to the history they were part
+     * of, but they can no longer send, react or receive live updates.
+     */
+    public function canReadHistoryFor(User|int $user): bool
+    {
+        if ($this->hasAccessFor($user)) {
+            return true;
+        }
+
+        if (! $this->is_group) {
+            return false;
+        }
+
+        $userId = $user instanceof User ? (int) $user->id : (int) $user;
+
+        return $this->participants()
+            ->where('users.id', $userId)
+            ->exists();
+    }
+
+    /**
+     * The two people a direct conversation belongs to. The creator keeps their
+     * place, and the earliest joiner fills the other slot.
+     *
+     * @return array<int, int>
+     */
+    public function directParticipantIds(): array
+    {
+        return $this->activeParticipants()
+            ->orderByPivot('joined_at')
+            ->orderBy('users.id')
+            ->limit(2)
+            ->pluck('users.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /**
+     * Active member ids for a loaded participant collection, used by the
+     * message formatter to keep receipts free of former members.
+     *
+     * @param  Collection<int, User>|null  $participants
+     * @return array<int, int>
+     */
+    public function activeParticipantIds(?Collection $participants = null): array
+    {
+        $members = ($participants ?? $this->participants)
+            ->filter(fn (User $participant) => $participant->pivot?->left_at === null);
+
+        if (! $this->is_group && $members->count() > 2) {
+            $creatorId = (int) $this->creator_id;
+            $creator = $members->firstWhere('id', $creatorId);
+            $other = $members
+                ->reject(fn (User $participant) => (int) $participant->id === $creatorId)
+                ->sortBy(fn (User $participant) => sprintf(
+                    '%s|%010d',
+                    (string) ($participant->pivot?->joined_at ?? ''),
+                    (int) $participant->id,
+                ))
+                ->first();
+
+            $members = collect(array_filter([$creator, $other]));
+        }
+
+        return $members
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
     }
 
     public function messages(): HasMany

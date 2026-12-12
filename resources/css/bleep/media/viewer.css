@@ -24,6 +24,30 @@
     touch-action: manipulation;
 }
 
+/* The viewer's video stage keeps the custom control bar while it fills the
+   screen. The video element itself is only used on iOS, where the native
+   player is the only fullscreen surface. */
+#media-modal-video-stage:fullscreen,
+#media-modal-video-stage:-webkit-full-screen {
+    display: flex;
+    width: 100vw;
+    height: 100vh;
+    max-width: none;
+    max-height: none;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+}
+
+#media-modal-video-stage:fullscreen video,
+#media-modal-video-stage:-webkit-full-screen video {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: contain !important;
+}
+
 /* The viewer bar is the primary playback surface: extra room on touch screens
    and clear of the home indicator. */
 #media-modal-video-stage .bleep-video-controls.bleep-video-controls--viewer {
@@ -43,4 +67,33 @@
 #media-modal-dots .media-modal-dot.is-active {
     width: 1.1rem;
     background: #fff;
+}
+
+/* Adopted feed video: the live element fills the stage, keeping its own bar and
+   buffer. The stage gets a fixed box so the absolute bar can anchor to it. */
+#media-modal-video-stage.is-adopting {
+    width: min(95vw, 1400px);
+    height: min(85vh, 900px);
+}
+
+#media-modal-video-stage.is-adopting .bleep-video-adopted {
+    position: absolute;
+    inset: 0;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: contain !important;
+    pointer-events: auto !important;
+}
+
+#media-modal-video-stage.is-adopting .bleep-video-bar-adopted {
+    display: flex;
+    padding: 1.75rem 0.75rem calc(0.65rem + env(safe-area-inset-bottom));
+}
+
+#media-modal-video-stage.is-adopting .bleep-video-adopted:fullscreen {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: contain !important;
 }

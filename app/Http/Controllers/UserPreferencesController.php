@@ -17,6 +17,8 @@ class UserPreferencesController extends Controller
         'nav_mobile_mode',
         'theme',
         'audio_player_style',
+        'video_skip_seconds',
+        'video_hold_speed',
         'show_nsfw',
         'blur_nsfw_media',
         'show_reposts_in_feed',
@@ -39,6 +41,7 @@ class UserPreferencesController extends Controller
         'dm_privacy',
         'notify_likes',
         'notify_comments',
+        'notify_mentions',
         'notify_replies',
         'notify_comment_likes',
         'notify_reposts',
@@ -70,6 +73,7 @@ class UserPreferencesController extends Controller
         'hide_activity',
         'notify_likes',
         'notify_comments',
+        'notify_mentions',
         'notify_replies',
         'notify_comment_likes',
         'notify_reposts',
@@ -138,6 +142,8 @@ class UserPreferencesController extends Controller
             'preferences.nav_mobile_mode' => ['sometimes', 'string', 'in:fab,bottom'],
             'preferences.theme' => ['sometimes', 'string', 'max:50'],
             'preferences.audio_player_style' => ['sometimes', 'string', 'in:default,player,compact,wave,retro'],
+            'preferences.video_skip_seconds' => ['sometimes', 'integer', 'in:5,10,15,30'],
+            'preferences.video_hold_speed' => ['sometimes', 'integer', 'in:2,3'],
             'preferences.show_nsfw' => ['sometimes', 'boolean'],
             'preferences.blur_nsfw_media' => ['sometimes', 'boolean'],
             'preferences.show_reposts_in_feed' => ['sometimes', 'boolean'],
@@ -160,6 +166,7 @@ class UserPreferencesController extends Controller
             'preferences.dm_privacy' => ['sometimes', 'string', 'in:everyone,followers,friends'],
             'preferences.notify_likes' => ['sometimes', 'boolean'],
             'preferences.notify_comments' => ['sometimes', 'boolean'],
+            'preferences.notify_mentions' => ['sometimes', 'boolean'],
             'preferences.notify_replies' => ['sometimes', 'boolean'],
             'preferences.notify_comment_likes' => ['sometimes', 'boolean'],
             'preferences.notify_reposts' => ['sometimes', 'boolean'],
@@ -317,6 +324,12 @@ class UserPreferencesController extends Controller
             $key === 'audio_player_style' => in_array($value, ['default', 'player', 'compact', 'wave', 'retro'], true)
                     ? null : 'Invalid audio player style',
 
+            $key === 'video_skip_seconds' => in_array((int) $value, [5, 10, 15, 30], true)
+                    ? null : 'Invalid video skip step',
+
+            $key === 'video_hold_speed' => in_array((int) $value, [2, 3], true)
+                    ? null : 'Invalid video hold speed',
+
             $key === 'default_feed_sort' => in_array($value, ['newest', 'popular', 'following'])
                     ? null : 'Invalid feed sort value',
 
@@ -346,6 +359,10 @@ class UserPreferencesController extends Controller
         }
 
         if ($key === 'bleeps_per_page') {
+            return (int) $value;
+        }
+
+        if (in_array($key, ['video_skip_seconds', 'video_hold_speed'], true)) {
             return (int) $value;
         }
 

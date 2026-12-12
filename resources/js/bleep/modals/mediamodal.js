@@ -11,6 +11,43 @@ document.addEventListener('DOMContentLoaded', () => {
     const dots = document.getElementById('media-modal-dots');
     const container = document.getElementById('media-modal-container');
     const loader = document.getElementById('media-modal-loader');
+    const fullscreenBtn = document.getElementById('media-modal-fullscreen');
+
+    const syncFullscreenIcon = () => {
+        if (!fullscreenBtn) return;
+
+        const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+
+        fullscreenBtn.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Toggle fullscreen');
+        fullscreenBtn.querySelector('i')?.setAttribute('data-lucide', active ? 'minimize' : 'maximize');
+        window.createLucideIcons?.(fullscreenBtn);
+    };
+
+    fullscreenBtn?.addEventListener('click', () => {
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+            document.exitFullscreen?.()?.catch?.(() => {});
+            document.webkitExitFullscreen?.();
+
+            return;
+        }
+
+        // iOS only fullscreens the video element; everywhere else the stage
+        // goes fullscreen so the custom bar travels with it.
+        if (/iP(hone|ad|od)/.test(navigator.userAgent) && typeof video.webkitEnterFullscreen === 'function') {
+            video.webkitEnterFullscreen();
+
+            return;
+        }
+
+        const request = videoStage?.requestFullscreen
+            ? videoStage.requestFullscreen()
+            : Promise.reject(new Error('Fullscreen is not supported'));
+
+        request.catch(() => video.webkitEnterFullscreen?.());
+    });
+
+    document.addEventListener('fullscreenchange', syncFullscreenIcon);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenIcon);
 
     // Only surface the spinner when decoding actually takes a moment, so a
     // cached thumbnail opens with no visible loading state at all.
@@ -42,9 +79,11 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('preference:updated', (event) => {
         if (event.detail?.key !== 'media_downloads') return;
 
-        downloadsEnabled = document.body.dataset.mediaDownloads === '1'
-            || event.detail.value === true
-            || event.detail.value === '1';
+        downloadsEnabled = typeof event.detail.value === 'boolean'
+            ? event.detail.value
+            : (event.detail.value === '1' || event.detail.value === '0'
+                ? event.detail.value === '1'
+                : document.body.dataset.mediaDownloads === '1');
 
         const item = mediaItems[currentIndex];
 
@@ -79,7 +118,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentIndex = 0;
     let lastFocusedElement = null;
     let navigationToken = 0;
-    let activeVideoBridge = null;
+    let activeAdoption = null;
 
     let imageSettleHandler = null;
     let imageErrorHandler = null;
@@ -294,98 +333,93 @@ document.addEventListener('DOMContentLoaded', () => {
         backgroundMedia = [];
     }
 
-    // ── Inline → viewer video handoff ────────────────────────────────────────
-    // The viewer owns a separate <video> element, so playback has to be carried
-    // across by hand. Taking a snapshot of the inline player on open and copying
-    // the viewer state back on close keeps the seek position, volume and
-    // play/pause state from resetting every time the viewer is used.
-    function captureInlineVideo(index) {
-        const inline = mediaElements[index]?.querySelector('video');
+    // ── Live video adoption ─────────────────────────────────────────────────
+    // The feed already decoded this exact element. Moving it (and its custom
+    // bar) into the viewer keeps the buffer, position and rate; copying state
+    // between two elements forced the browser to download and decode again.
+    function adoptInlineVideo(inline) {
+        if (!inline || !videoStage) return false;
 
-        if (!inline) return null;
+        // A tile that lazyload has not reached yet has no usable source. Let
+        // the normal viewer path load `item.src` instead of showing a blank.
+        const hasSource = Boolean(
+            inline.currentSrc
+            || inline.getAttribute('src')
+            || inline.querySelector('source')?.getAttribute('src')
+        );
 
-        return {
-            index,
+        if (!hasSource) return false;
+
+        const bar = inline.parentElement?.querySelector(':scope > [data-video-controls]');
+
+        activeAdoption = {
             element: inline,
-            currentTime: Number.isFinite(inline.currentTime) ? inline.currentTime : 0,
-            volume: inline.volume,
-            muted: inline.muted,
-            playbackRate: inline.playbackRate || 1,
-            loop: inline.loop,
-            playing: !inline.paused && !inline.ended,
-        };
-    }
-
-    function applyInlineVideoState(state) {
-        video.volume = state.volume;
-        video.muted = state.muted;
-        video.playbackRate = state.playbackRate;
-        video.loop = state.loop;
-
-        const start = () => {
-            const duration = Number.isFinite(video.duration) ? video.duration : 0;
-            const target = Math.min(Math.max(state.currentTime, 0), Math.max(duration - 0.25, 0));
-
-            if (target > 0) {
-                try {
-                    video.currentTime = target;
-                } catch {
-                    /* seeking before the media is ready is best-effort */
-                }
-            }
-
-            if (state.playing) {
-                video.play().catch(() => {});
-            }
-            // The viewer starts paused; never force a late pause here. Doing so
-            // could stop playback the viewer had just started while metadata
-            // was still arriving on a slow mobile connection.
+            parent: inline.parentElement,
+            next: inline.nextSibling,
+            bar,
+            barParent: bar?.parentElement ?? null,
+            stageBar: videoStage.querySelector(':scope > [data-video-controls]'),
         };
 
-        if (video.readyState >= 1) {
-            start();
-        } else {
-            video.addEventListener('loadedmetadata', start, { once: true });
+        // The close path must not re-resume an element the person paused in
+        // the viewer after it was already queued by an earlier navigation.
+        backgroundMedia = backgroundMedia.filter((element) => element !== inline);
+
+        inline.classList.add('bleep-video-adopted');
+        videoStage.classList.add('is-adopting');
+        videoStage.appendChild(inline);
+
+        if (bar) {
+            bar.classList.add('bleep-video-bar-adopted');
+            videoStage.appendChild(bar);
         }
+
+        activeAdoption.stageBar?.classList.add('hidden');
+        video.classList.add('hidden');
+
+        return true;
     }
 
-    function syncViewerVideoToInline({ resume = true } = {}) {
-        const bridge = activeVideoBridge;
+    function releaseAdoptedVideo({ resume = true } = {}) {
+        const adoption = activeAdoption;
+        if (!adoption) return;
 
-        if (!bridge) return;
+        activeAdoption = null;
 
-        activeVideoBridge = null;
+        const { element, bar } = adoption;
+        const wasPlaying = Boolean(element && !element.paused && !element.ended);
 
-        const inline = bridge.element;
+        element?.classList.remove('bleep-video-adopted');
 
-        if (!inline || !document.contains(inline)) return;
-
-        const viewerReady = video.readyState >= 1 && Number.isFinite(video.currentTime);
-        const wasPlaying = viewerReady ? !video.paused && !video.ended : bridge.playing;
-        const time = viewerReady ? video.currentTime : bridge.currentTime;
-
-        try {
-            inline.volume = video.volume;
-            inline.muted = video.muted;
-            inline.playbackRate = video.playbackRate || 1;
-            inline.loop = video.loop;
-            inline.currentTime = Math.max(0, time);
-        } catch {
-            /* keep whatever state the inline player still has */
+        if (bar) {
+            bar.classList.remove('bleep-video-bar-adopted');
+            adoption.barParent?.appendChild(bar);
         }
 
-        if (resume && wasPlaying) {
-            inline.play().catch(() => {});
-        } else {
-            // Navigation inside the viewer must not restart the inline player
-            // behind the overlay, but closing should still restore playback.
-            inline.dataset.policyPause = '1';
-            inline.pause();
+        if (element && adoption.parent?.isConnected) {
+            adoption.parent.insertBefore(element, adoption.next?.isConnected ? adoption.next : null);
+        }
 
-            if (wasPlaying && !resume && !backgroundMedia.includes(inline)) {
-                backgroundMedia.push(inline);
+        if (!resume && element) {
+            // Leaving a video slide must stop playback behind an image, but
+            // closing the viewer still owes the feed a resume.
+            element.dataset.policyPause = '1';
+
+            try {
+                element.pause();
+            } catch {
+                /* no-op */
             }
+
+            if (wasPlaying && !backgroundMedia.includes(element)) {
+                backgroundMedia.push(element);
+            }
+        } else if (resume && wasPlaying && element) {
+            element.play().catch(() => {});
         }
+
+        videoStage?.classList.remove('is-adopting');
+        adoption.stageBar?.classList.remove('hidden');
     }
 
     // ── Transform state ──────────────────────────────────────────────────────
@@ -634,12 +668,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 gesture.moved = true;
             }
 
-            if (scale > 1) {
-                translateX = gesture.startTranslateX + deltaX;
-                translateY = gesture.startTranslateY + deltaY;
-                clampTranslation();
-                scheduleRender();
-            }
+            // The image follows the finger at every zoom level, not only while
+            // zoomed in, so a drag feels direct before any pinch.
+            translateX = gesture.startTranslateX + deltaX;
+            translateY = gesture.startTranslateY + deltaY;
+
+            if (scale > 1) clampTranslation();
+
+            scheduleRender();
         }
     }
 
@@ -679,6 +715,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (wasSinglePointer && finishedGesture?.type === 'pan' && !finishedGesture.moved) {
             registerTap(event);
+        }
+
+        // A horizontal drag on an unzoomed image pages through the gallery.
+        if (wasSinglePointer && finishedGesture?.type === 'pan' && scale < 1.02) {
+            const deltaX = event.clientX - finishedGesture.startX;
+            const deltaY = event.clientY - finishedGesture.startY;
+
+            if (Math.abs(deltaX) > 60 && Math.abs(deltaX) > Math.abs(deltaY)) {
+                if (deltaX < 0) {
+                    nextBtn.click();
+                } else {
+                    prevBtn.click();
+                }
+
+                // A swipe is not the first half of a double-tap.
+                lastTap.at = 0;
+                gesture = null;
+                pointers.clear();
+                setMediaCursor('grab');
+
+                return;
+            }
         }
 
         if (pointers.size === 1) {
@@ -729,20 +787,14 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // ── Open / close / navigation ────────────────────────────────────────────
-    document.addEventListener('click', (event) => {
-        // Don't hijack clicks on inline players or other interactive controls.
-        if (event.target.closest('video, audio, button, a, input, textarea, select, [data-video-controls]')) return;
-
-        // The floating mini player is its own surface, not a gallery thumbnail.
-        if (event.target.closest('.bleep-mini-player')) return;
-
-        const mediaItem = event.target.closest('[data-media-index]');
-        if (!mediaItem) return;
-
+    function openViewerFor(mediaItem) {
         const bleepMedia = mediaItem.closest('[data-bleep-media]');
         if (!bleepMedia) return;
 
-        mediaElements = Array.from(bleepMedia.querySelectorAll('[data-media-index]'));
+        // A sheet can hold nested galleries (videos keep their own container),
+        // so only elements belonging to THIS gallery become viewer pages.
+        mediaElements = Array.from(bleepMedia.querySelectorAll('[data-media-index]'))
+            .filter((element) => element.closest('[data-bleep-media]') === bleepMedia);
         mediaItems = mediaElements.map((element) => ({
             type: element.dataset.mediaType,
             // `data-media-view` points at the resized viewer image; galleries
@@ -762,6 +814,25 @@ document.addEventListener('DOMContentLoaded', () => {
         buildIndicators();
         // showMedia() reveals the viewer itself once the media is ready.
         showMedia(currentIndex);
+    }
+
+    window.bleepOpenMediaViewer = (element) => {
+        const mediaItem = element?.closest?.('[data-media-index]') || element;
+        if (mediaItem?.matches?.('[data-media-index]')) openViewerFor(mediaItem);
+    };
+
+    document.addEventListener('click', (event) => {
+        // Don't hijack clicks on inline players or other interactive controls.
+        if (event.target.closest('video, audio, button, a, input, textarea, select, [data-video-controls]')) return;
+
+        // The floating mini player is its own surface, not a gallery thumbnail.
+        if (event.target.closest('.bleep-mini-player')) return;
+
+        const mediaItem = event.target.closest('[data-media-index]');
+        if (!mediaItem) return;
+        if (event.target.closest('[data-gallery-stack], [data-gallery-morph]')) return;
+
+        openViewerFor(mediaItem);
     }, true);
 
     const closeModal = () => {
@@ -781,12 +852,21 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
+        // Leave fullscreen before hiding the viewer, otherwise the browser keeps
+        // the (now empty) stage on screen.
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+            document.exitFullscreen?.()?.catch?.(() => {});
+            document.webkitExitFullscreen?.();
+        }
+
+        fullscreenBtn?.classList.add('hidden');
+
         modal.classList.add('hidden');
         modal.classList.remove('flex');
         document.body.style.overflow = '';
 
-        // Hand the seek position and play state back to the feed player.
-        syncViewerVideoToInline();
+        // Hand the live element and its play state back to the feed.
+        releaseAdoptedVideo({ resume: true });
 
         // Stop audio immediately; everything else can wait until after the
         // close frame so the interaction stays instant.
@@ -873,6 +953,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!modal.classList.contains('flex')) return;
 
         if (event.key === 'Escape') closeModal();
+
+        // A video slide owns the arrow keys for seeking; the image viewer keeps
+        // them for paging between pictures.
+        if (mediaItems[currentIndex]?.type === 'video') {
+            return;
+        }
+
         if (event.key === 'ArrowLeft' && currentIndex > 0) prevBtn.click();
         if (event.key === 'ArrowRight' && currentIndex < mediaItems.length - 1) nextBtn.click();
         if (event.key === '+' || event.key === '=') {
@@ -893,8 +980,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const item = mediaItems[index];
         if (!item) return;
 
-        // Leaving a video slide hands its state back to the feed player first.
-        syncViewerVideoToInline({ resume: false });
+        // Leaving a video slide returns the live element to the feed first.
+        releaseAdoptedVideo({ resume: false });
 
         clearMediaErrors();
 
@@ -948,6 +1035,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (item.type === 'image') {
             zoomControls?.classList.remove('hidden');
+            fullscreenBtn?.classList.add('hidden');
             setMediaCursor('grab');
             openModal(); // open on the click frame
 
@@ -994,25 +1082,21 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } else {
             zoomControls?.classList.add('hidden');
+            fullscreenBtn?.classList.remove('hidden');
             setMediaCursor('default');
             delete video.dataset.positionRestored;
 
-            const state = captureInlineVideo(index);
+            const inline = mediaElements[index]?.querySelector('video');
+            const adopted = adoptInlineVideo(inline);
 
-            video.pause();
-            video.src = item.src;
-            video.classList.remove('hidden');
+            if (!adopted) {
+                video.pause();
+                video.src = item.src;
+                video.classList.remove('hidden');
+            }
+
             videoStage?.classList.remove('hidden');
             openModal();
-
-            if (state) {
-                activeVideoBridge = state;
-
-                // The viewer owns this handoff now; the generic background
-                // resume must not restart the inline player behind the overlay.
-                backgroundMedia = backgroundMedia.filter((element) => element !== state.element);
-                applyInlineVideoState(state);
-            }
         }
 
         if (animate) {

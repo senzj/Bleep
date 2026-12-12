@@ -83,6 +83,21 @@ class PreferencesManager {
                     return;
                 }
 
+                // Keep the body-level flag in sync so download controls and the
+                // global download installer react without a page reload.
+                if (key === 'media_downloads') {
+                    document.body.dataset.mediaDownloads = data.value ? '1' : '0';
+                }
+
+                // Video gesture settings are read from the body datasets by the
+                // shared player controls.
+                if (key === 'video_skip_seconds') {
+                    document.body.dataset.videoSkipSeconds = String(data.value);
+                }
+                if (key === 'video_hold_speed') {
+                    document.body.dataset.videoHoldSpeed = String(data.value);
+                }
+
                 // Emit custom event for other components to react
                 window.dispatchEvent(new CustomEvent('preference:updated', {
                     detail: { key, value: data.value }

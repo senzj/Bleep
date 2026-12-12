@@ -10,4 +10,6 @@ export {
     RefreshCw,
     Settings,
     Link2,
+    LayoutGrid,
+    ArrowLeft,
 } from 'lucide-vue-next';

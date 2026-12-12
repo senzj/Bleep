@@ -1,3 +1,5 @@
+import { REACTION_OPTIONS } from '../components/reactionOptions';
+
 export const NOTE_GAP = 14;
 export const BOARD_PADDING = 20;
 export const MOBILE_BOARD_GAP = 4;
@@ -6,17 +8,7 @@ export const MAX_NOTE_HEIGHT = 4;
 export const DESKTOP_MAX_ROWS = 4;
 export const MIN_NOTE_CELL = 150;
 
-export const REACTIONS = [
-    { key: 'heart', emoji: '❤️', label: 'Love' },
-    { key: 'thumbs_up', emoji: '👍', label: 'Like' },
-    { key: 'laugh', emoji: '😂', label: 'Funny' },
-    { key: 'wow', emoji: '😮', label: 'Surprised' },
-    { key: 'fire', emoji: '🔥', label: 'Fire' },
-    { key: 'sad', emoji: '😞', label: 'Sad' },
-    { key: 'angry', emoji: '😠', label: 'Angry' },
-    { key: 'cry', emoji: '😭', label: 'Cry' },
-    { key: 'flower', emoji: '🌸', label: 'Flower' },
-];
+export const REACTIONS = REACTION_OPTIONS;
 
 export const REPORT_REASONS = [
     { key: 'spam', label: 'Spam or advertising' },

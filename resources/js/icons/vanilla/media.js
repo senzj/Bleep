@@ -27,4 +27,7 @@ export {
     Headphones,
     HeadphoneOff,
     UploadCloud,
+    FastForward,
+    Rewind,
+    Gauge,
 } from 'lucide';

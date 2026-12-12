@@ -6,12 +6,15 @@ use App\Enums\NotificationType;
 use App\Http\Controllers\Controller;
 use App\Models\Bleep;
 use App\Models\Comments;
+use App\Models\User;
 use App\Services\ContentWindowService;
 use App\Services\MediaUploadService;
+use App\Services\Mentions\MentionService;
 use App\Services\Notifications\NotificationData;
 use App\Services\Notifications\NotificationService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
 class CommentsController extends Controller
@@ -121,7 +124,10 @@ class CommentsController extends Controller
         $viewerSeed = Auth::check() ? Auth::id() : $request->session()->getId();
         $transformed = $this->transformComment($comment, $bleep, $viewerSeed);
 
+        $mentioned = MentionService::syncComment($comment);
+
         $this->notifyBleepAuthor($bleep, $comment);
+        $this->notifyMentioned($bleep, $comment, $mentioned, excluded: [$bleep->user_id]);
 
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
@@ -201,6 +207,8 @@ class CommentsController extends Controller
             'is_anonymous' => $request->boolean('is_anonymous'),
             'is_nsfw' => $request->boolean('is_nsfw'),
         ]);
+
+        MentionService::syncComment($comment);
 
         $comment->load('user');
         $bleep = $comment->bleep;
@@ -310,6 +318,27 @@ class CommentsController extends Controller
             'group_key' => 'comment:bleep:'.$bleep->id,
             'data' => NotificationData::comment($comment),
         ]);
+    }
+
+    /**
+     * Notify people named with @username in the comment body.
+     *
+     * @param  Collection<int, User>  $mentioned
+     * @param  array<int, int|string|null>  $excluded
+     */
+    private function notifyMentioned(Bleep $bleep, Comments $comment, $mentioned, array $excluded = []): void
+    {
+        $recipients = $mentioned->reject(fn ($user) => in_array((int) $user->id, array_map('intval', $excluded), true));
+
+        foreach ($recipients as $recipient) {
+            $this->notifications->notify($recipient, NotificationType::CommentMentioned, [
+                'actor' => Auth::user(),
+                'subject' => $comment,
+                'url' => route('post', $bleep->id).'?comment='.$comment->id,
+                'group_key' => 'comment:mention:'.$comment->id.':'.$recipient->id,
+                'data' => NotificationData::comment($comment),
+            ]);
+        }
     }
 
     protected function transformComment(Comments $comment, ?Bleep $bleep = null, $viewerSeed = null): array

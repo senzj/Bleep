@@ -21,6 +21,7 @@
 <div class="relative cursor-pointer group media-pending bg-base-200 {{ $attributes->get('class') }}"
     {{ $attributes->except('class') }}
     data-media-index="{{ $index }}"
+    data-media-id="{{ $media->id }}"
     data-media-type="{{ $media->type }}"
     data-media-src="{{ $thumbUrl }}"
     data-media-view="{{ $viewUrl }}"
@@ -38,9 +39,8 @@
             alt="{{ $media->original_name }}"
             loading="lazy">
     @elseif($wrapVideo)
-        <div class="relative {{ $objectClass === 'h-full w-full object-cover' ? 'h-full' : 'h-64' }} w-full bg-base-300 overflow-hidden flex items-center justify-center">
+        <div class="relative {{ str_contains($objectClass, 'h-full') ? 'h-full' : 'h-64' }} w-full bg-base-300 overflow-hidden flex items-center justify-center">
             <video class="{{ $nsfwClass }} {{ $videoClass }} pointer-events-none"
-                   controls
                    preload="metadata"
                    muted
                    playsinline>
@@ -50,7 +50,6 @@
         </div>
     @else
         <video class="{{ $nsfwClass }} {{ $videoClass }} pointer-events-none"
-               controls
                preload="metadata"
                muted
                playsinline>

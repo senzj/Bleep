@@ -146,13 +146,20 @@
                     No further details for this notification.
                 </p>
 
-                <a data-row-actor-link class="link link-hover mt-3 block text-xs font-medium text-base-content/70" hidden>
-                    View profile
-                </a>
+                <div class="mt-3 flex flex-wrap items-center gap-2">
+                    <a data-row-actor-link class="link link-hover text-xs font-medium text-base-content/70" hidden>
+                        Visit their profile
+                    </a>
+
+                    <button data-row-message type="button" class="btn btn-outline btn-xs gap-1" hidden>
+                        <i data-lucide="message-circle" class="h-3.5 w-3.5"></i>
+                        <span>Message</span>
+                    </button>
+                </div>
 
                 <a data-row-action class="btn btn-primary btn-sm mt-4" hidden>
                     <span data-row-action-label></span>
-                    <i data-lucide="arrow-right" class="h-4 w-4"></i>
+                    <i data-lucide="chevron-right" class="h-4 w-4"></i>
                 </a>
             </div>
         </details>

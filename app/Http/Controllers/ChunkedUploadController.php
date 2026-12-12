@@ -27,6 +27,13 @@ class ChunkedUploadController extends Controller
             'mime_type' => ['nullable', 'string', 'max:150'],
             'total_chunks' => ['required', 'integer', 'min:1', 'max:100000'],
             'context' => ['nullable', 'in:bleep,chat,comment'],
+        ], [
+            'original_name.required' => 'The file name is missing. Please pick the file again.',
+            'size.required' => 'The file size could not be read. Please pick the file again.',
+            'size.min' => 'That file is empty, so there is nothing to upload.',
+            'size.max' => 'That file is larger than the '.$this->describeBytes($maxBytes).' upload limit.',
+            'total_chunks.max' => 'That file is too large to upload in one go.',
+            'context.in' => 'That upload type is not supported.',
         ]);
 
         $extension = strtolower((string) pathinfo($validated['original_name'], PATHINFO_EXTENSION));
@@ -99,6 +106,12 @@ class ChunkedUploadController extends Controller
         $validated = $request->validate([
             'index' => ['required', 'integer', 'min:0', 'max:'.($upload->total_chunks - 1)],
             'chunk' => ['required', 'file', 'max:'.($chunkSizeKb + 256)],
+        ], [
+            'index.required' => 'A part of the upload was missing. Please retry.',
+            'index.max' => 'The upload sent an invalid part number.',
+            'chunk.required' => 'A part of the upload was empty. Please retry.',
+            'chunk.file' => 'A part of the upload was not received. Please retry.',
+            'chunk.max' => 'A part of the upload was larger than the server accepts. Please retry.',
         ]);
 
         $stored = $request->file('chunk')->storeAs(
@@ -313,5 +326,14 @@ class ChunkedUploadController extends Controller
                 Storage::disk('local')->deleteDirectory($upload->temp_dir);
                 $upload->delete();
             });
+    }
+
+    private function describeBytes(int $bytes): string
+    {
+        if ($bytes >= 1024 * 1024 * 1024) {
+            return round($bytes / (1024 * 1024 * 1024), 1).' GB';
+        }
+
+        return round($bytes / (1024 * 1024)).' MB';
     }
 }

@@ -1,8 +1,23 @@
-// Control: settings button + popup menu (speed, loop, download, PiP, fullscreen).
-// The fullscreen entry calls ctx.actions.toggleFullscreen, supplied by
-// fullscreen.js, so this file never needs to know how fullscreen works.
+// Control: settings button + popup menu (speed, skip step, loop, download, PiP).
+// The fullscreen action lives in its own control; this menu deliberately omits
+// it so the short inline menu never scrolls.
+
+// Filenames can arrive percent-encoded; a malformed escape must not take the
+// whole control down.
+const decodeName = (value) => {
+    try {
+        return decodeURIComponent(value);
+    } catch {
+        return value;
+    }
+};
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const SKIP_STEPS = [5, 10, 15, 30];
+
+// Guests have no account row, so their choices live in the browser.
+export const GUEST_AUTOPLAY_STORAGE_KEY = 'bleep:autoplay-videos';
+export const GUEST_SKIP_STORAGE_KEY = 'bleep:video-skip-seconds';
 
 const formatSpeed = (rate) => `${Number(rate).toString().replace(/\.0+$/, '')}\u00d7`;
 
@@ -27,6 +42,18 @@ export const settings = {
                 ${SPEEDS.map((s) => `<button type="button" data-video-speed="${s}" class="bleep-video-menu__speed" role="menuitemradio" aria-checked="false">${s}&times;</button>`).join('')}
             </div>
 
+            <button type="button" data-video-skip-toggle class="bleep-video-menu__item"
+                    role="menuitem" aria-haspopup="true" aria-expanded="false">
+                <i data-lucide="fast-forward" class="h-4 w-4"></i>
+                <span>Skip step</span>
+                <span data-video-skip-value class="bleep-video-menu__value">10s</span>
+                <i data-lucide="chevron-down" class="bleep-video-menu__chevron h-4 w-4"></i>
+            </button>
+
+            <div data-video-skips class="bleep-video-menu__speeds hidden" role="group" aria-label="Skip step">
+                ${SKIP_STEPS.map((s) => `<button type="button" data-video-skip="${s}" class="bleep-video-menu__speed" role="menuitemradio" aria-checked="false">${s}s</button>`).join('')}
+            </div>
+
             <div class="bleep-video-menu__divider"></div>
             <button type="button" data-video-loop class="bleep-video-menu__item" role="menuitemcheckbox" aria-checked="false">
                 <i data-lucide="repeat" class="h-4 w-4"></i>
@@ -49,11 +76,6 @@ export const settings = {
                 <i data-lucide="picture-in-picture" class="h-4 w-4"></i>
                 <span>Picture in picture</span>
             </button>
-
-            <button type="button" data-video-fullscreen-menu class="bleep-video-menu__item${viewer ? ' hidden' : ''}" role="menuitem">
-                <i data-lucide="maximize" class="h-4 w-4"></i>
-                <span>Fullscreen</span>
-            </button>
         </div>
     `,
 
@@ -65,11 +87,14 @@ export const settings = {
         const speedsPanel = menu?.querySelector('[data-video-speeds]');
         const speedValue = menu?.querySelector('[data-video-speed-value]');
         const speedButtons = menu?.querySelectorAll('[data-video-speed]') ?? [];
+        const skipToggle = menu?.querySelector('[data-video-skip-toggle]');
+        const skipsPanel = menu?.querySelector('[data-video-skips]');
+        const skipValue = menu?.querySelector('[data-video-skip-value]');
+        const skipButtons = menu?.querySelectorAll('[data-video-skip]') ?? [];
         const loopBtn = menu?.querySelector('[data-video-loop]');
         const loopCheck = loopBtn?.querySelector('.bleep-video-menu__check');
         const downloadLink = menu?.querySelector('[data-video-download]');
         const pipBtn = menu?.querySelector('[data-video-pip]');
-        const fullscreenMenuBtn = menu?.querySelector('[data-video-fullscreen-menu]');
         const autoplayBtn = menu?.querySelector('[data-video-autoplay]');
         const autoplayCheck = autoplayBtn?.querySelector('.bleep-video-menu__check');
 
@@ -82,6 +107,13 @@ export const settings = {
             speedToggle?.setAttribute('aria-expanded', open ? 'true' : 'false');
         };
 
+        const setSkipOpen = (open) => {
+            if (!skipsPanel) return;
+
+            skipsPanel.classList.toggle('hidden', !open);
+            skipToggle?.setAttribute('aria-expanded', open ? 'true' : 'false');
+        };
+
         const syncSpeed = () => {
             const rate = Number(video.playbackRate) || 1;
 
@@ -92,6 +124,23 @@ export const settings = {
             });
 
             if (speedValue) speedValue.textContent = formatSpeed(rate);
+        };
+
+        const currentSkip = () => {
+            const value = Number(document.body.dataset.videoSkipSeconds) || 10;
+            return Math.min(30, Math.max(5, value));
+        };
+
+        const syncSkip = () => {
+            const value = currentSkip();
+
+            skipButtons.forEach((button) => {
+                const active = Number(button.dataset.videoSkip) === value;
+                button.classList.toggle('is-active', active);
+                button.setAttribute('aria-checked', active ? 'true' : 'false');
+            });
+
+            if (skipValue) skipValue.textContent = `${value}s`;
         };
 
         const syncLoop = () => {
@@ -108,7 +157,7 @@ export const settings = {
             const url = video.currentSrc || source?.src || source?.dataset?.src || '';
             const wrapper = host.closest('[data-media-alt]');
             const alt = wrapper?.getAttribute('data-media-alt') || video.getAttribute('data-media-alt') || '';
-            const name = alt || decodeURIComponent(url.split('/').pop() || 'video');
+            const name = alt || decodeName(url.split('?')[0].split('/').pop() || 'video');
 
             downloadLink.classList.toggle('hidden', !allowed || !url);
             if (allowed && url) {
@@ -129,6 +178,7 @@ export const settings = {
 
         const syncSettingsMenu = () => {
             syncSpeed();
+            syncSkip();
             syncLoop();
             syncAutoplay();
             syncDownload();
@@ -142,8 +192,9 @@ export const settings = {
 
             const on = autoplayOn();
 
-            // Saved to the account, so it is only offered to signed-in users.
-            autoplayBtn.classList.toggle('hidden', document.body.dataset.authenticated !== '1');
+            // Offered to everyone: signed-in users save it to their account and
+            // guests keep it in localStorage.
+            autoplayBtn.classList.remove('hidden');
             autoplayBtn.setAttribute('aria-checked', on ? 'true' : 'false');
             autoplayBtn.classList.toggle('is-active', on);
             autoplayCheck?.classList.toggle('hidden', !on);
@@ -162,6 +213,7 @@ export const settings = {
 
             if (open) {
                 setSpeedOpen(false);
+                setSkipOpen(false);
                 syncSettingsMenu();
             }
         };
@@ -189,16 +241,83 @@ export const settings = {
             });
         });
 
-        loopBtn?.addEventListener('click', () => {
-                    video.loop = !video.loop;
-                    syncLoop();
+        skipToggle?.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setSkipOpen(skipsPanel?.classList.contains('hidden'));
+        });
+
+        const saveSkip = async (value) => {
+            const previous = currentSkip();
+
+            document.body.dataset.videoSkipSeconds = String(value);
+            syncSkip();
+            setSkipOpen(false);
+
+            if (document.body.dataset.authenticated !== '1') {
+                try {
+                    window.localStorage.setItem(GUEST_SKIP_STORAGE_KEY, String(value));
+                } catch {
+                    // Storage can be blocked; the choice still applies this visit.
+                }
+
+                window.dispatchEvent(new CustomEvent('preference:updated', {
+                    detail: { key: 'video_skip_seconds', value },
+                }));
+
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/preferences/update', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify({ key: 'video_skip_seconds', value }),
                 });
 
-                autoplayBtn?.addEventListener('click', async () => {
+                if (!(await response.json()).success) throw new Error('rejected');
+
+                window.dispatchEvent(new CustomEvent('preference:updated', {
+                    detail: { key: 'video_skip_seconds', value },
+                }));
+            } catch {
+                document.body.dataset.videoSkipSeconds = String(previous); // revert
+                syncSkip();
+            }
+        };
+
+        skipButtons.forEach((button) => {
+            button.addEventListener('click', () => saveSkip(Number(button.dataset.videoSkip)));
+        });
+
+        loopBtn?.addEventListener('click', () => {
+            video.loop = !video.loop;
+            syncLoop();
+        });
+
+        autoplayBtn?.addEventListener('click', async () => {
             const next = !autoplayOn();
 
             document.body.dataset.autoplayVideos = next ? '1' : '0';
             syncAutoplay();
+
+            if (document.body.dataset.authenticated !== '1') {
+                try {
+                    window.localStorage.setItem(GUEST_AUTOPLAY_STORAGE_KEY, next ? '1' : '0');
+                } catch {
+                    // Storage can be blocked; the choice still applies this visit.
+                }
+
+                window.dispatchEvent(new CustomEvent('preference:updated', {
+                    detail: { key: 'autoplay_videos', value: next },
+                }));
+
+                return;
+            }
 
             try {
                 const response = await fetch('/api/preferences/update', {
@@ -222,9 +341,15 @@ export const settings = {
             }
         });
 
+        // Keep the menu row in sync while it is open.
+        window.addEventListener('preference:updated', (event) => {
+            if (event.detail?.key === 'media_downloads') syncDownload();
+        });
+
         // Keep the check mark right if the setting changes elsewhere.
         window.addEventListener('preference:updated', (event) => {
             if (event.detail?.key === 'autoplay_videos') syncAutoplay();
+            if (event.detail?.key === 'video_skip_seconds') syncSkip();
         });
 
         pipBtn?.addEventListener('click', () => {
@@ -234,11 +359,6 @@ export const settings = {
             }
 
             video.requestPictureInPicture?.()?.catch?.(() => {});
-        });
-
-        fullscreenMenuBtn?.addEventListener('click', () => {
-            toggleSettings(false);
-            ctx.actions.toggleFullscreen?.();
         });
 
         video.addEventListener('enterpictureinpicture', syncPip);

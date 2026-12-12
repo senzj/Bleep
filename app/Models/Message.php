@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -16,14 +17,22 @@ class Message extends Model
 
     const MAX_VIDEOS = 5;
 
+    const MAX_PINS = 50;
+
     protected $fillable = [
         'conversation_id',
         'sender_id',
+        'type',
+        'system_event',
+        'system_meta',
         'body',
         'reply_to_id',
         'shared_bleep_id',
         'is_edited',
         'edited_at',
+        'pinned_at',
+        'pinned_by_id',
+        'forwarded_from_message_id',
         'client_uuid',
     ];
 
@@ -32,6 +41,8 @@ class Message extends Model
         return [
             'is_edited' => 'boolean',
             'edited_at' => 'datetime',
+            'pinned_at' => 'datetime',
+            'system_meta' => 'array',
         ];
     }
 
@@ -48,6 +59,16 @@ class Message extends Model
     public function replyTo(): BelongsTo
     {
         return $this->belongsTo(self::class, 'reply_to_id');
+    }
+
+    public function pinnedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'pinned_by_id');
+    }
+
+    public function forwardedFrom(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'forwarded_from_message_id')->withTrashed();
     }
 
     /**
@@ -79,6 +100,14 @@ class Message extends Model
     public function reactions(): HasMany
     {
         return $this->hasMany(MessageReaction::class);
+    }
+
+    /**
+     * People named with `@username` in the body.
+     */
+    public function mentions(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'message_mentions')->withTimestamps();
     }
 
     public function getImageCountAttribute(): int

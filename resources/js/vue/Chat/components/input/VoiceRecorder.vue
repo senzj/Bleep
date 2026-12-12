@@ -14,6 +14,7 @@ const viewportHeight = ref(window.innerHeight);
 const emit = defineEmits(['voice-recorded']);
 
 const MAX_SECONDS = 60;
+const MIN_VOICE_MS = 500;
 
 const holdButtonRef = ref(null);
 const cancelTargetRef = ref(null);
@@ -152,10 +153,12 @@ const finishRecording = (cancelled) => {
 	activeRecorder.onstop = () => {
 		const mime = activeRecorder.mimeType || 'audio/webm';
 		const blob = new Blob(chunks.value, { type: mime });
-		const minDurationMs = 350;
 
-		if (shouldEmit && blob.size > 0 && elapsedMs.value >= minDurationMs) {
+		if (shouldEmit && blob.size > 0 && elapsedMs.value >= MIN_VOICE_MS) {
 			emit('voice-recorded', blob, Math.round(elapsedMs.value / 1000));
+		} else if (shouldEmit) {
+			window.dispatchEvent(new CustomEvent('toast', { detail: { message: 'Voice message too short', type: 'error' } }));
+			window.showToast?.('Voice message too short', 'error');
 		}
 
 		recorder.value = null;

@@ -6,6 +6,8 @@ export {
     Trash2,
     X,
     Check,
+    CheckCheck,
     Plus,
     Minus,
+    LogOut,
 } from 'lucide-vue-next';

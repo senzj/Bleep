@@ -29,11 +29,15 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 
 - Image, video, and audio attachments with single-media, grid (up to 9 plus a `+N` tile), and inline player layouts; a bleep accepts up to four videos
 - Audio durations are captured in the browser at upload time, with a lazy server fallback for older files
+- Audio tags (title, artist, album, year, genre) are read in the browser and shown behind an info button; missing values read "Not provided by the user"
+- Identical chat audio uploads reuse the stored file, and a larger, higher-quality copy replaces the old one without duplicating storage
 - Five preset audio-player designs (classic card, slim player, pill, waveform card, and retro), selected in Preferences
 - Custom video chrome on posts: play/pause, seek bar, volume popover, collapsible playback-speed drawer, loop, picture-in-picture, and fullscreen
+- Tap a video to play or pause, or press Space on desktop; holding fast-forwards at the selected speed and keeps the speed chip on screen for the whole hold
 - Video autoplay follows your preference, and playback resumes where you stopped instead of restarting
 - Optional streaming media downloads with a live progress row instead of an apparently frozen browser download
 - Drag-and-drop media onto the bleep composer, comment and reply forms, chat composer, and bulletin note editors, with the same drop hint everywhere
+- Chat upload previews use square tiles so photos, videos and files line up instead of stretching into rectangles
 - Full-screen media viewer with zoom, pan, double-tap zoom, wheel zoom, keyboard shortcuts, and swipe navigation
 - Server-resized images: 640 px thumbnails for grids and an 1800 px copy for the viewer, generated once and cached on disk
 - Feed playback pauses while the viewer is open and resumes after it closes
@@ -43,11 +47,16 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 
 - Direct messages and group conversations
 - Real-time message delivery, conversation updates, and online presence through Reverb
-- Unread counts and relative seen receipts ("Seen 4m ago") under the latest message, never shown for your own messages
+- Receipts use one check when sent and two checks when delivered; the seen state names every reader (up to eight, then `+N`) and follows each sender's latest message
+- Reactions sit under the bubble, leaning right for other people's messages and left for your own, while the clock and receipt stay at the bottom
 - One-to-one chats hide sender names, and unread conversations show a red count badge in the list
+- @mentions in chat and comments, with a member-aware picker and notifications that deep-link to the message or comment
+- Multi-select mode for forwarding several messages into another conversation
 - Replies, reactions, editing, and soft deletion
 - Reply previews that name the attached media type (Photo, Video, Voice message)
+- One-to-one threads are limited to their two participants; former group members keep read-only history but cannot send, react or keep receiving live updates
 - Image, video, audio, and recorded voice messages on uniform tiles; more than four attachments collapse into an expandable `+N` sheet
+- Voice messages keep a capped bubble while the waveform fills with playback progress and the duration label stays readable
 - Date-grouped media, files and links galleries that jump back to the source message and highlight it
 - Theme presets plus one settings panel for nicknames, chat preferences and appearance
 - Typing indicators
@@ -118,7 +127,7 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 - Eloquent models cover posts, comments, follows, blocks, reports, preferences, conversations, messages, deliveries, reactions, and related records.
 - Authorization uses `BleepPolicy`, `CommentsPolicy`, and the `is_admin` gate. Admin routes are protected with `can:is_admin`.
 - `bootstrap/app.php` registers the global web middleware: timezone updates, ban checks, remembered-device checks, and progressive lockouts.
-- Chat broadcasting is authorized in `routes/channels.php`; only conversation participants can join a conversation channel.
+- Chat broadcasting is authorized in `routes/channels.php`; only active conversation members can join a conversation channel, and direct threads are limited to their two participants.
 - Blade views live in `resources/views`. Reusable UI is in `resources/views/components`.
 - Vue components live in `resources/js/vue`; `resources/js/app.js` mounts them only when the matching root element exists.
 - `resources/js/ui/toast.js` owns the shared toast host and exposes `window.showToast()` for page scripts.

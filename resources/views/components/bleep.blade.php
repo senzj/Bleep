@@ -288,8 +288,8 @@
                         {{-- Deferred NSFW Content --}}
                         <div class="nsfw-content hidden mt-3" data-bleep-id="{{ $bleep->id }}" data-bleep-message="{{ e($bleep->message) }}">
                             <p class="nsfw-message whitespace-pre-line wrap-break-word text-base leading-relaxed text-base-content mb-3"></p>
-                            @if($hasMedia)
-                                @include('components.bleepsmedia', ['mediaItems' => $mediaItems, 'isNsfw' => true])
+                            @if($hasMedia && $isNsfw)
+                                @include('components.bleepsmedia', ['mediaItems' => $mediaItems, 'isNsfw' => true, 'bleep' => $bleep])
                             @endif
                             <div class="mt-3 text-center">
                                 <button type="button" class="text-white! btn btn-sm btn-outline hide-nsfw-btn shadow-sm bg-gray-500" data-bleep-id="{{ $bleep->id }}">
@@ -313,8 +313,8 @@
                                 @endif
                             @endif
 
-                            @if($hasMedia)
-                                @include('components.bleepsmedia', ['mediaItems' => $mediaItems, 'isNsfw' => false])
+                            @if($hasMedia && ! $isNsfw)
+                                @include('components.bleepsmedia', ['mediaItems' => $mediaItems, 'isNsfw' => false, 'bleep' => $bleep])
                             @endif
                         </div>
                     </div>

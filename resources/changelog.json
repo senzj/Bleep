@@ -2,8 +2,80 @@
     "products": {
         "bleep": {
             "name": "Bleep",
-            "current": "2.7.0",
+            "current": "2.9.0",
             "releases": [
+                {
+                    "version": "2.9.0",
+                    "date": "2026-12-12",
+                    "title": "Mentions, multi-select forwarding and a locked-down chat",
+                    "summary": "Chat gains @mentions, multi-message selection and forwarding, and receipts that name every reader under each sender's latest message. One-to-one threads are locked to their two members, former group members lose write and live access, and reactions move under the bubble. Video double-tap seek, the +10 chip and the fullscreen gesture layer are fixed, and the chat settings panel opens reliably again.",
+                    "changes": {
+                        "added": [
+                            "@mentions in chat messages and comments, with a member-aware picker, notifications and deep links to the mentioned message or comment.",
+                            "Multi-message selection with a bulk action bar and forwarding into another conversation.",
+                            "Seen receipts that list reader names in full, up to eight people, then show a +N count for larger groups.",
+                            "A +10 seek chip above the seek bar for double-tap and skip gestures, plus fullscreen gesture support."
+                        ],
+                        "changed": [
+                            "Receipts follow each sender's latest message instead of only the viewer's last message.",
+                            "Reactions now sit under the message bubble, leaning right for other people's messages and left for your own.",
+                            "Chat selection and forwarding use a clearer toolbar, checkbox markers and a destination picker.",
+                            "The chat settings panel opens again after a setup-order error was fixed.",
+                            "The like button shows its broken-heart hover state only while pointed at, and icons mount without rewriting chat DOM.",
+                            "The video buffering spinner appears only during a real stall, so seeking no longer flashes it."
+                        ],
+                        "updated": [
+                            "One-to-one conversations are strictly limited to their two participants; stray membership rows no longer grant access or inflate receipts.",
+                            "Former group members keep read-only history but can no longer send, react, receive live updates or use in-chat tools.",
+                            "Broadcast channel authorization uses the same strict membership rule as the HTTP endpoints.",
+                            "Mentions only resolve to active conversation members, so a left member cannot be mentioned."
+                        ],
+                        "optimized": [
+                            "Delivery and seen counts are filtered to active members before formatting, avoiding wasted receipt work in direct threads."
+                        ],
+                        "removed": [
+                            "The compact five-avatar receipt stack in favour of the full reader list.",
+                            "Access for former group members to reactions, sending and live conversation channels."
+                        ]
+                    }
+                },
+                {
+                    "version": "2.8.0",
+                    "date": "2026-12-06",
+                    "title": "Clearer receipts, richer audio and smoother video",
+                    "summary": "Chat receipts now show sent, delivered and seen at a glance, audio uploads carry their real tags and length, and repeated songs reuse the same stored file. Voice bubbles keep their shape while the waveform tracks playback, video taps play or pause without fighting double-tap seek, and every script entry is built so nothing is left behind.",
+                    "changes": {
+                        "added": [
+                            "A single check for sent, a double check for delivered, and the reader's profile picture for seen, with group chats stacking up to five readers.",
+                            "An audio details button that lists title, artist, album, year and genre, and says \"Not provided by the user\" when a tag is missing.",
+                            "Tap-to-play/pause on the video surface and Space on desktop, alongside the existing double-tap seek.",
+                            "Client-side tag reading for MP3, FLAC, Ogg/Opus, M4A and WAV files before the upload starts."
+                        ],
+                        "changed": [
+                            "Voice notes keep a capped bubble instead of stretching across the transcript, while the waveform itself still fills the available width.",
+                            "The voice waveform now colours only the played portion; it no longer turns fully black after the first play.",
+                            "The voice duration label is slightly larger and semibold so it is readable at a glance.",
+                            "The video hold-to-fast-forward speed chip stays visible for the whole hold and its icon and label sit flush together.",
+                            "The selected video autoplay option keeps a full highlight instead of only tinting its text.",
+                            "The video settings menu uses a thin scrollbar that no longer looks like a second panel.",
+                            "Chat media-upload previews are square, so mixed photo, video and file selections line up.",
+                            "Audio players show the real uploaded duration immediately instead of starting at 0:00."
+                        ],
+                        "updated": [
+                            "Chat audio is hashed on upload, so uploading the same file again reuses the stored copy.",
+                            "When the same track arrives at a higher quality, the new file replaces the old copy and every message is repointed before the old file is removed.",
+                            "Deleting a message keeps a deduped file in place while another message still uses it.",
+                            "Every remaining JavaScript entry point is listed in the Vite config, so builds no longer leave scripts out."
+                        ],
+                        "optimized": [
+                            "Audio tags and duration travel with the upload, avoiding a second request and letting older messages gain missing details on re-upload.",
+                            "Delivered and seen data are derived from the existing delivery rows instead of adding another message state."
+                        ],
+                        "removed": [
+                            "The permanent full-black voice waveform after playback."
+                        ]
+                    }
+                },
                 {
                     "version": "2.7.0",
                     "date": "2026-12-01",

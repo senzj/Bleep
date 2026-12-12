@@ -25,6 +25,42 @@ function showToast(message, type = 'info') {
     window.showToast?.(message, type);
 }
 
+const formatFileSize = (bytes) => {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB'];
+    const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+
+    return `${(bytes / 1024 ** index).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+};
+
+/**
+ * Turn an upload failure into something the person can act on. Server JSON
+ * messages win; status codes cover the silent phone failures (413/419/0)
+ * that used to read as a generic "Upload failed".
+ */
+function uploadFailureReason(status, responseText = '') {
+    let serverMessage = '';
+
+    try {
+        const body = JSON.parse(responseText || '{}');
+        serverMessage = body.message || Object.values(body.errors || {}).flat()?.[0] || '';
+    } catch {
+        serverMessage = '';
+    }
+
+    if (serverMessage) return serverMessage;
+
+    if (status === 0) return 'Network error. Check your connection and try again.';
+    if (status === 401 || status === 403) return 'Your session ended. Refresh the page and sign in again.';
+    if (status === 408) return 'The server took too long to respond. Please retry.';
+    if (status === 413) return 'The file is larger than the server accepts. Try a smaller file or a shorter video.';
+    if (status === 419) return 'Your session expired. Refresh the page and try again.';
+    if (status === 429) return 'Too many uploads right now. Wait a moment and try again.';
+    if (status >= 500) return 'The server could not save the upload. Please try again.';
+
+    return 'Upload failed. Please try again.';
+}
+
 // Anonymous toggle (legacy indicator + icon button)
 const postToggle    = document.getElementById('post-anonymous-toggle');
 const postIndicator = document.getElementById('post-toggle-indicator');
@@ -429,6 +465,23 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
+        // Fail before any bytes move when a phone picked a file over the cap.
+        const maxUploadSize = Number(window.MediaUploadManager?.maxFileSize);
+        const tooLarge = Number.isFinite(maxUploadSize) && maxUploadSize > 0
+            ? merged.find((file) => file.size > maxUploadSize)
+            : null;
+
+        if (tooLarge) {
+            showToast(
+                `"${tooLarge.name}" is ${formatFileSize(tooLarge.size)}. The maximum upload size is ${formatFileSize(maxUploadSize)}.`,
+                'error',
+            );
+            // Keep the previous selection untouched instead of clearing it.
+            syncFileInput();
+
+            return;
+        }
+
         const audioFiles = merged.filter(f => isAudioFile(f));
         const otherFiles = merged.filter(f => !isAudioFile(f));
 
@@ -818,6 +871,8 @@ document.addEventListener('DOMContentLoaded', () => {
         xhr.open('POST', form.action, true);
         xhr.setRequestHeader('Accept', 'application/json');
         xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+        // Direct (non-chunked) uploads on a slow phone link need headroom.
+        xhr.timeout = 300000;
 
         const tokenInput = form.querySelector('input[name="_token"]');
         if (tokenInput) xhr.setRequestHeader('X-CSRF-TOKEN', tokenInput.value);
@@ -861,20 +916,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 finishPost(data, snapshot);
             } else {
-                let messageText = 'Upload failed. Please try again.';
-
-                try {
-                    const error = JSON.parse(xhr.responseText || '{}');
-                    messageText = error.message
-                        || Object.values(error.errors || {}).flat()?.[0]
-                        || messageText;
-                } catch { /* keep default */ }
-
-                failUploadUI(messageText);
+                failUploadUI(uploadFailureReason(xhr.status, xhr.responseText));
             }
         };
 
-        xhr.onerror = () => failUploadUI('Network error. Please try again.');
+        xhr.onerror = () => failUploadUI(uploadFailureReason(0));
+        xhr.ontimeout = () => failUploadUI('Upload timed out. Check your connection and try again.');
         xhr.onabort = () => {
             if (cancelled) resetUploadUI();
         };

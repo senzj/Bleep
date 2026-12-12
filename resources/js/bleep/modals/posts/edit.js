@@ -148,6 +148,58 @@ function renderCurrentMedia(mediaItems) {
     if (window.lucide) window.lucide.createIcons();
 }
 
+/**
+ * Build the "current media" preview from the card that is already on screen.
+ * The tiles carry their media id, so opening the editor never waits on the
+ * JSON endpoint and still works when it is slow or offline.
+ */
+function collectMediaFromCard(card) {
+    if (!card) return [];
+
+    const seen = new Set();
+    const items = [];
+
+    card.querySelectorAll('[data-media-id]').forEach(el => {
+        const id = parseInt(el.dataset.mediaId, 10);
+        if (!id || seen.has(id)) return;
+
+        if (el.matches('[data-media-type]')) {
+            seen.add(id);
+
+            const type = el.dataset.mediaType || '';
+
+            items.push({
+                id,
+                type,
+                url: type === 'image'
+                    ? (el.dataset.mediaView || el.dataset.mediaOriginal || el.dataset.mediaSrc)
+                    : (el.dataset.mediaOriginal || el.dataset.mediaSrc),
+                mime: el.dataset.mediaMime || '',
+                filename: el.dataset.mediaAlt || 'Media',
+            });
+
+            return;
+        }
+
+        // Audio players keep the id on the <audio> element inside the card.
+        if (el.tagName === 'AUDIO') {
+            seen.add(id);
+
+            const url = el.dataset.src || el.getAttribute('src') || '';
+
+            items.push({
+                id,
+                type: 'audio',
+                url,
+                mime: el.getAttribute('type') || 'audio/mpeg',
+                filename: url.split('/').pop() || 'Audio',
+            });
+        }
+    });
+
+    return items.filter(item => item.url);
+}
+
 function markMediaForRemoval(id, cellEl) {
     const intId = parseInt(id, 10);
     if (isNaN(intId) || intId <= 0) return;
@@ -602,25 +654,33 @@ document.addEventListener('click', (e) => {
     const newGrid = document.getElementById('edit-new-media-grid');
     if (newGrid) newGrid.innerHTML = '';
 
-    // Fetch from the existing /bleeps/{id}/data endpoint (BleepController::show)
-    // This gives us real integer media IDs needed for removal
-    fetch(`/bleeps/${bleepId}/data`, { headers: { 'Accept': 'application/json' } })
-        .then(r => r.json())
-        .then(data => {
-            // editData returns { id, message, media: [{id, url, type, mime, filename}] }
-            const media = (data.media ?? []).map(m => ({
-                id:       parseInt(m.id, 10),
-                url:      m.url,
-                type:     m.type,
-                mime:     m.mime || '',
-                filename: m.filename || 'Media',
-            }));
-            renderCurrentMedia(media);
-        })
-        .catch(() => {
-            // Fallback: hide the section so user can still add new media
-            document.getElementById('edit-current-media')?.classList.add('hidden');
-        });
+    // Render the existing media straight from the card DOM. The tiles carry
+    // their media id, so the editor is usable immediately even while the media
+    // is still loading. Only fall back to the endpoint when the card has no
+    // media ids to read (for example markup rendered before this change).
+    const cardMedia = collectMediaFromCard(btn.closest('[data-bleep-card]'));
+
+    if (cardMedia.length) {
+        renderCurrentMedia(cardMedia);
+    } else {
+        fetch(`/bleeps/${bleepId}/data`, { headers: { 'Accept': 'application/json' } })
+            .then(r => r.json())
+            .then(data => {
+                // editData returns { id, message, media: [{id, url, type, mime, filename}] }
+                const media = (data.media ?? []).map(m => ({
+                    id:       parseInt(m.id, 10),
+                    url:      m.url,
+                    type:     m.type,
+                    mime:     m.mime || '',
+                    filename: m.filename || 'Media',
+                }));
+                renderCurrentMedia(media);
+            })
+            .catch(() => {
+                // Fallback: hide the section so user can still add new media
+                document.getElementById('edit-current-media')?.classList.add('hidden');
+            });
+    }
 
     // Open modal
     modal.classList.remove('hidden');

@@ -6,29 +6,46 @@ export const fullscreen = {
     name: 'fullscreen',
 
     html: ({ viewer }) => `
-        <button type="button" data-video-fullscreen class="btn btn-ghost btn-xs btn-circle shrink-0${viewer ? ' hidden' : ''}" aria-label="Toggle fullscreen">
+        <button type="button" data-video-fullscreen class="btn btn-ghost btn-xs btn-circle shrink-0" aria-label="Toggle fullscreen">
             <span><i data-lucide="maximize" class="h-4 w-4"></i></span>
         </button>
     `,
 
     mount(ctx) {
-        const { video, host, bar, viewer } = ctx;
+        const { video, host, bar } = ctx;
         const fullscreenBtn = bar.querySelector('[data-video-fullscreen]');
         const fullscreenIcon = fullscreenBtn?.querySelector('span');
 
-        const isNativeFullscreen = () =>
-            document.fullscreenElement === video ||
-            document.webkitFullscreenElement === video ||
-            video.webkitDisplayingFullscreen === true;
+        // iOS only fullscreens a <video> element, and that native player is what
+        // gives the OS rotation. Everywhere else the player container goes
+        // fullscreen so the custom control bar stays reachable.
+        const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent)
+            || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+        // Live parent: the viewer may move this video into its own stage, and
+        // fullscreening a stale feed wrapper would show an empty black box.
+        const fullscreenTarget = () => video.parentElement || host;
+
+        const videoOwnsScreen = () => document.fullscreenElement === video
+            || document.webkitFullscreenElement === video
+            || video.webkitDisplayingFullscreen === true;
+
+        const isNativeFullscreen = () => {
+            const target = fullscreenTarget();
+
+            return document.fullscreenElement === target
+                || document.webkitFullscreenElement === target
+                || videoOwnsScreen();
+        };
 
         const syncFullscreen = () => {
             const active = isNativeFullscreen();
 
-            // Videos with custom chrome have no native controls, so lend them
-            // back while the video owns the whole screen. Native-controlled
-            // players (the media viewer) keep their own bar untouched.
+            // The custom bar covers playback while the container is fullscreen.
+            // Only lend the native controls when the video itself owns the
+            // screen (the iOS path), where the custom bar is not rendered.
             if (video.dataset.customControls === '1') {
-                if (active) {
+                if (videoOwnsScreen()) {
                     video.setAttribute('controls', '');
                 } else {
                     video.removeAttribute('controls');
@@ -39,38 +56,46 @@ export const fullscreen = {
             setControlIcon(fullscreenIcon, active ? 'minimize' : 'maximize');
         };
 
-        const requestFullscreen = () => {
-            // The app's expanded viewer is the fullscreen surface for feed
-            // media. It keeps the custom chrome, close button and seek controls
-            // available on mobile, where native video fullscreen hides the
-            // custom UI.
-            const tile = !viewer ? host.closest('[data-media-index]') : null;
+        const exitFullscreen = () => {
+            if (document.fullscreenElement) {
+                document.exitFullscreen?.()?.catch?.(() => {});
+            } else if (document.webkitFullscreenElement) {
+                document.webkitExitFullscreen?.();
+            } else {
+                video.webkitExitFullscreen?.();
+            }
+        };
 
-            if (tile && tile.closest('[data-bleep-media]') && document.getElementById('media-modal')) {
-                tile.click();
+        const requestFullscreen = () => {
+            if (isNativeFullscreen()) {
+                exitFullscreen();
 
                 return;
             }
 
-            if (isNativeFullscreen()) {
-                if (document.fullscreenElement) {
-                    document.exitFullscreen?.()?.catch?.(() => {});
-                } else if (document.webkitFullscreenElement) {
-                    document.webkitExitFullscreen?.();
-                } else {
-                    video.webkitExitFullscreen?.();
+            if (isIOS() && typeof video.webkitEnterFullscreen === 'function') {
+                video.webkitEnterFullscreen();
+
+                return;
+            }
+
+            const target = fullscreenTarget();
+
+            const enter = () => {
+                if (typeof target.requestFullscreen === 'function') {
+                    return target.requestFullscreen();
                 }
 
-                return;
-            }
+                if (typeof target.webkitRequestFullscreen === 'function') {
+                    return Promise.resolve(target.webkitRequestFullscreen());
+                }
 
-            if (typeof video.requestFullscreen === 'function') {
-                video.requestFullscreen().catch(() => {});
-            } else if (typeof video.webkitEnterFullscreen === 'function') {
-                video.webkitEnterFullscreen();
-            } else {
-                host.closest('[data-media-index]')?.requestFullscreen?.().catch?.(() => {});
-            }
+                return Promise.reject(new Error('Fullscreen is not supported'));
+            };
+
+            enter().catch(() => {
+                video.webkitEnterFullscreen?.();
+            });
         };
 
         ctx.actions.toggleFullscreen = requestFullscreen;

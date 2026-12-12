@@ -6,14 +6,51 @@ const props = defineProps({
 	src: { type: String, required: true },
 	messageId: { type: [String, Number], default: null },
 	mediaKey: { type: String, default: '' },
+	duration: { type: [Number, String], default: null },
+	metadata: { type: Object, default: () => ({}) },
 });
 
 const showVolumeSlider = ref(false);
 const showSpeedMenu = ref(false);
+const showInfo = ref(false);
 const volume = ref(100);
 const lastVolume = ref(100);
 const isMuted = ref(false);
 const downloadsEnabled = ref(document.body?.dataset?.mediaDownloads === '1');
+
+const formatDuration = (seconds) => {
+	const value = Number(seconds);
+
+	if (!Number.isFinite(value) || value <= 0) return '0:00';
+
+	const mins = Math.floor(value / 60);
+	const secs = Math.floor(value % 60).toString().padStart(2, '0');
+
+	return `${mins}:${secs}`;
+};
+
+const metadataRows = computed(() => {
+	const source = props.metadata && typeof props.metadata === 'object' ? props.metadata : {};
+	const rows = [
+		{ label: 'Title', value: source.title },
+		{ label: 'Artist', value: source.artist },
+		{ label: 'Album', value: source.album },
+		{ label: 'Year', value: source.year },
+		{ label: 'Genre', value: source.genre },
+	];
+
+	return rows.map((row) => {
+		const value = String(row.value ?? '').trim();
+
+		return {
+			label: row.label,
+			value: value || 'Not provided by the user',
+			missing: value === '',
+		};
+	});
+});
+
+const hasMetadata = computed(() => metadataRows.value.some((row) => !row.missing));
 
 const volumeIcon = computed(() => {
 	if (volume.value === 0) return 'volume-x';
@@ -86,14 +123,17 @@ const initPlayers = async () => {
 const handleOutsideClick = () => {
 	showVolumeSlider.value = false;
 	showSpeedMenu.value = false;
+	showInfo.value = false;
 };
 
 const onPreferenceUpdated = (event) => {
 	if (event.detail?.key !== 'media_downloads') return;
 
-	downloadsEnabled.value = document.body.dataset.mediaDownloads === '1'
-		|| event.detail.value === true
-		|| event.detail.value === '1';
+	downloadsEnabled.value = typeof event.detail.value === 'boolean'
+		? event.detail.value
+		: (event.detail.value === '1' || event.detail.value === '0'
+			? event.detail.value === '1'
+			: document.body.dataset.mediaDownloads === '1');
 };
 
 onMounted(() => {
@@ -113,7 +153,7 @@ watch(() => props.src, () => {
 </script>
 
 <template>
-	<div class="w-full rounded-xl border border-base-300 bg-base-200" data-bleep-media data-audio-player>
+	<div class="w-80 max-w-full rounded-xl border border-base-300 bg-base-200" data-bleep-media data-audio-player>
 		<div class="p-3">
 			<!-- Progress Bar -->
 			<div class="relative bg-base-300 rounded-full overflow-hidden h-2 cursor-pointer group select-none mb-3" data-audio-progress-track>
@@ -128,7 +168,7 @@ watch(() => props.src, () => {
 				<div class="text-xs text-base-content/60 min-w-16 tabular-nums font-mono">
 					<span class="audio-current-time" :data-audio-id="audioId">0:00</span>
 					<span class="mx-0.5">/</span>
-					<span class="audio-total-time" :data-audio-id="audioId">0:00</span>
+					<span class="audio-total-time" :data-audio-id="audioId">{{ formatDuration(duration) }}</span>
 				</div>
 
 				<!-- Center: Play/Pause -->
@@ -162,6 +202,42 @@ watch(() => props.src, () => {
 								{{ speed }}x
 							</button>
 						</div>
+					</div>
+
+					<!-- Audio details -->
+					<div class="relative" @click.stop>
+						<button type="button"
+							class="btn btn-ghost btn-xs btn-circle"
+							:aria-label="hasMetadata ? 'Audio details' : 'No audio details provided'"
+							@click="showInfo = !showInfo; showVolumeSlider = false; showSpeedMenu = false">
+							<LucideIcons name="info" :size="14" class="pointer-events-none" />
+						</button>
+						<Transition
+							enter-active-class="transition duration-150 ease-out"
+							enter-from-class="opacity-0 scale-95"
+							enter-to-class="opacity-100 scale-100"
+							leave-active-class="transition duration-100 ease-in"
+							leave-from-class="opacity-100 scale-100"
+							leave-to-class="opacity-0 scale-95">
+							<div v-if="showInfo"
+								class="absolute bottom-full right-0 z-50 mb-2 w-56 rounded-xl border border-base-300 bg-base-100 p-3 shadow-lg"
+								@click.stop>
+								<p class="mb-2 text-[0.625rem] font-semibold uppercase tracking-wide text-base-content/50">
+									Audio details
+								</p>
+								<dl class="space-y-1.5">
+									<div v-for="row in metadataRows" :key="row.label" class="flex items-baseline justify-between gap-3">
+										<dt class="shrink-0 text-[0.6875rem] text-base-content/50">{{ row.label }}</dt>
+										<dd
+											class="min-w-0 break-words text-right text-[0.6875rem]"
+											:class="row.missing ? 'italic text-base-content/40' : 'font-medium'"
+										>
+											{{ row.value }}
+										</dd>
+									</div>
+								</dl>
+							</div>
+						</Transition>
 					</div>
 
 					<!-- Download -->

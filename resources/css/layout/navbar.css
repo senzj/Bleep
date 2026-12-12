@@ -250,14 +250,20 @@ body.nav-compact .feed-tabs {
 }
 
 /* ── Mobile navigation strip and floating menu button ──────────────────── */
+/* The strip floats above the page instead of being welded to the bottom
+   edge. A safe-area inset keeps it clear of the home indicator on phones. */
 .mobile-nav-strip {
-    padding-bottom: env(safe-area-inset-bottom);
+    left: max(0.75rem, env(safe-area-inset-left));
+    right: max(0.75rem, env(safe-area-inset-right));
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    padding-bottom: 0;
+    border-radius: 1rem;
     transition: transform 220ms cubic-bezier(0.2, 0.7, 0.3, 1), opacity 180ms ease;
     will-change: transform;
 }
 
 .mobile-nav-strip--hidden {
-    transform: translateY(calc(100% + env(safe-area-inset-bottom)));
+    transform: translateY(calc(100% + env(safe-area-inset-bottom) + 1.5rem));
     opacity: 0;
     pointer-events: none;
 }
@@ -321,8 +327,9 @@ body.nav-compact .feed-tabs {
 }
 
 @media (max-width: 1023px) {
-    /* Keep the last row of a page clear of the quick-navigation strip. */
+    /* Keep the last row of a page clear of the floating quick-navigation
+       strip and its safe-area margin. */
     body[data-authenticated='1'][data-nav-mobile-mode='bottom'][data-chat-page='0'] main {
-        padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+        padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
     }
 }

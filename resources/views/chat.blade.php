@@ -13,6 +13,7 @@
         id="chat-app"
         data-user-id="{{ auth()->id() }}"
         data-username="{{ auth()->user()->dname ?: auth()->user()->username }}"
+        data-chat-theme='@json(auth()->user()->getPreferences()->chat_theme ?: \App\Services\Chat\ChatThemeService::defaults())'
         data-home-url="{{ route('home') }}"
         data-send-sound="{{ auth()->user()->getPreferences()->send_notification_sound ?? '/sounds/effects/bloop-1.mp3' }}"
         data-receive-sound="{{ auth()->user()->getPreferences()->recieve_notification_sound ?? '/sounds/effects/marimba-bloop-1.mp3' }}"

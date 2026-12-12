@@ -1,6 +1,7 @@
 // Autoplay-on-view, "only one thing plays at a time", and remembering whether a
 // pause was the viewer's choice or the page's. No UI lives here.
-import { isVideoSourceLoaded, loadVideoSource } from './source.js';
+import { prefetchNextVideo, requestVideoLoad } from './queue.js';
+import { isVideoSourceLoaded } from './source.js';
 
 let videoObserver = null;
 const RESUME_MEDIA_ON_VIEW = document.body?.dataset?.resumeMediaOnView === '1';
@@ -17,7 +18,23 @@ const mostlyInViewport = (el) => {
 window.addEventListener('preference:updated', (event) => {
     if (event.detail?.key !== 'autoplay_videos') return;
 
-    document.body.dataset.autoplayVideos = event.detail.value ? '1' : '0';
+    const enabled = Boolean(event.detail.value);
+    document.body.dataset.autoplayVideos = enabled ? '1' : '0';
+
+    // The toggle is meant to take effect immediately, not on the next visit.
+    if (!enabled) {
+        pauseAllVideos();
+
+        return;
+    }
+
+    const candidate = [...document.querySelectorAll('video:not([data-no-autoplay])')]
+        .find((video) => mostlyInViewport(video) && video.getClientRects().length > 0);
+
+    if (candidate) {
+        requestVideoLoad(candidate, { priority: true });
+        autoplayWhenReady(candidate);
+    }
 });
 
 /** Muted autoplay (browser policy), unless the viewer deliberately paused. */
@@ -44,20 +61,56 @@ function tryAutoplay(video) {
     }
 }
 
+/**
+ * The queued source arrives later, so playback is armed for the moment the
+ * video has metadata instead of trying to play an element with no source.
+ */
+function autoplayWhenReady(video) {
+    if (video.dataset.autoplayArmed === '1') return;
+
+    video.dataset.autoplayArmed = '1';
+
+    const play = () => {
+        delete video.dataset.autoplayArmed;
+
+        if (mostlyInViewport(video)) {
+            tryAutoplay(video);
+        }
+    };
+
+    if (video.readyState >= 1) {
+        play();
+
+        return;
+    }
+
+    video.addEventListener('loadedmetadata', play, { once: true });
+
+    // A video that never produces metadata must not stay "armed" forever, or
+    // scrolling back to it would skip autoplay.
+    window.setTimeout(() => {
+        if (video.dataset.autoplayArmed === '1') {
+            delete video.dataset.autoplayArmed;
+        }
+    }, 20000);
+}
+
 export function createVideoObserver() {
     if (videoObserver) return videoObserver;
 
     const skip = (video) =>
         video.hasAttribute('data-no-autoplay') || video.closest('[data-mini-promoted]');
 
-    // Preloads sources shortly before a video scrolls into view.
+    // Starts the source only once the tile is actually on screen. Preloading
+    // 200px ahead used to open a stream for every nearby video, which is what
+    // saturated a LAN connection and made uploads fail.
     const loader = new IntersectionObserver((entries) => {
-        entries.forEach(({ target: video, isIntersecting }) => {
-            if (skip(video) || !isIntersecting) return;
+        entries.forEach(({ target: video, isIntersecting, intersectionRatio }) => {
+            if (skip(video) || !isIntersecting || intersectionRatio <= 0) return;
 
-            if (!isVideoSourceLoaded(video)) loadVideoSource(video);
+            requestVideoLoad(video);
         });
-    }, { rootMargin: '200px 0px' });
+    }, { rootMargin: '0px 0px', threshold: [0, 0.15] });
 
     // Autoplay and pause decisions use the real viewport.
     const player = new IntersectionObserver((entries) => {
@@ -69,17 +122,8 @@ export function createVideoObserver() {
             if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
                 if (!autoplayEnabled()) return;
 
-                if (!isVideoSourceLoaded(video)) loadVideoSource(video);
-
-                if (video.readyState >= 1) {
-                    tryAutoplay(video);
-                } else {
-                    video.addEventListener(
-                        'loadedmetadata',
-                        () => mostlyInViewport(video) && tryAutoplay(video),
-                        { once: true },
-                    );
-                }
+                requestVideoLoad(video);
+                autoplayWhenReady(video);
             } else if (!entry.isIntersecting) {
                 if (window.bleepMediaPolicy) {
                     window.bleepMediaPolicy.handleElementLeftView(video);
@@ -105,22 +149,13 @@ export function createVideoObserver() {
     return videoObserver;
 }
 
-function syncObservation(video) {
-    if (!video.hasAttribute('data-no-autoplay')) {
-        // Observe non-comment videos for autoplay
-        videoObserver?.observe(video);
-    } else {
-        // Unobserve comment videos to prevent autoplay logic from affecting them
-        videoObserver?.unobserve(video);
-    }
-}
-
 export function pauseAllVideosExcept(currentVideo) {
+    // Re-observing every video on each play caused an observation storm (and a
+    // fresh source request per tile on mobile). Pausing is all that is needed;
+    // the existing observers keep working.
     document.querySelectorAll('video').forEach((video) => {
         if (video !== currentVideo && !video.paused) {
             pauseProgrammatically(video);
-        } else {
-            syncObservation(video);
         }
     });
 }
@@ -137,8 +172,6 @@ export function pauseAllVideos(container = document) {
     container.querySelectorAll('video').forEach((video) => {
         if (!video.paused) {
             pauseProgrammatically(video);
-        } else {
-            syncObservation(video);
         }
     });
 }
@@ -158,12 +191,12 @@ export function bindPlaybackPolicy(video) {
         delete video.dataset.userPaused;
 
         // Programmatic plays (autoplay, viewer handoff) may arrive before the
-        // deferred source exists. Load it and re-ask for playback without
-        // pausing first, so the request is not lost on touch devices that
-        // reject delayed play calls.
+        // deferred source exists. Ask the queue for it instead of calling
+        // play() again here, which recursed into this listener.
         if (!isVideoSourceLoaded(video)) {
-            loadVideoSource(video);
-            video.play().catch(() => {});
+            requestVideoLoad(video, { priority: true });
+
+            return;
         }
 
         pauseAllVideosExcept(video);
@@ -186,4 +219,8 @@ export function bindPlaybackPolicy(video) {
             video.dataset.userPaused = '1';
         }
     });
+
+    // The next video is warmed only after the current one is done, so a feed
+    // never opens a stream for tiles the viewer has not reached yet.
+    video.addEventListener('ended', () => prefetchNextVideo(video));
 }

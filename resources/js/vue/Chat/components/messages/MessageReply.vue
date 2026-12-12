@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import LucideIcons from '../../../LucideIcons.vue';
 import { useMessageStore } from '../../store/useMessageStore';
+import { useChatPreferences } from '../../composables/useChatPreferences';
 
 const props = defineProps({
     message: {
@@ -16,11 +17,12 @@ const props = defineProps({
 
 const emit = defineEmits(['scroll-to-message']);
 const store = useMessageStore();
+const { displayName } = useChatPreferences();
 
 const replyTo = computed(() => props.message.reply_to || null);
 const replyToSenderName = computed(() => {
     if (!replyTo.value) return '';
-    return replyTo.value.sender?.dname || replyTo.value.sender?.username || 'User';
+    return displayName(replyTo.value.sender, 'User');
 });
 const replyToSnippet = computed(() => {
     if (!replyTo.value) return '';
@@ -58,12 +60,12 @@ const isReplyToMine = computed(() => {
         @click="emit('scroll-to-message', replyTo.id)"
     >
         <div
-            class="rounded-lg py-1.5 px-2.5 text-xs opacity-80 hover:opacity-100 transition-opacity"
-            :class="isReplyToMine ? 'bg-primary/20 text-primary-content border-l-4 border-primary/70' : 'bg-secondary/30 text-secondary-content border-l-4 border-secondary/70'"
+            class="rounded-lg py-1.5 px-2.5 text-xs text-base-content hover:opacity-100 transition-opacity"
+            :class="isReplyToMine ? 'bg-primary/15 border-l-4 border-primary/70' : 'bg-secondary/20 border-l-4 border-secondary/70'"
         >
             <p class="font-semibold mb-0.5">{{ replyToSenderName }}</p>
 
-            <p v-if="replyToSnippet" class="opacity-70 line-clamp-2 ml-1.5">{{ replyToSnippet }}</p>
+            <p v-if="replyToSnippet" class="text-base-content/70 line-clamp-2 ml-1.5">{{ replyToSnippet }}</p>
 
             <!-- Media preview -->
             <div v-if="replyMediaItems.length" class="mb-1 flex flex-wrap gap-1 justify-center items-center">

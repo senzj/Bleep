@@ -15,6 +15,9 @@ class UserPreferences extends Model
         'nav_mobile_mode',
         'theme',
         'audio_player_style',
+        'chat_theme',
+        'video_skip_seconds',
+        'video_hold_speed',
 
         // Content preferences
         'show_nsfw',
@@ -35,6 +38,7 @@ class UserPreferences extends Model
         'send_notification_sound',
         'notify_likes',
         'notify_comments',
+        'notify_mentions',
         'notify_replies',
         'notify_comment_likes',
         'notify_reposts',
@@ -64,6 +68,9 @@ class UserPreferences extends Model
         'nav_mobile_mode' => 'string',
         'theme' => 'string',
         'audio_player_style' => 'string',
+        'chat_theme' => 'array',
+        'video_skip_seconds' => 'integer',
+        'video_hold_speed' => 'integer',
 
         'show_nsfw' => 'boolean',
         'blur_nsfw_media' => 'boolean',
@@ -83,6 +90,7 @@ class UserPreferences extends Model
 
         'notify_likes' => 'boolean',
         'notify_comments' => 'boolean',
+        'notify_mentions' => 'boolean',
         'notify_replies' => 'boolean',
         'notify_comment_likes' => 'boolean',
         'notify_reposts' => 'boolean',
@@ -117,6 +125,9 @@ class UserPreferences extends Model
             'nav_mobile_mode' => 'fab',
             'theme' => 'system',
             'audio_player_style' => 'default',
+            'chat_theme' => null,
+            'video_skip_seconds' => 10,
+            'video_hold_speed' => 2,
 
             // Content preferences
             'show_nsfw' => false,
@@ -138,6 +149,7 @@ class UserPreferences extends Model
 
             'notify_likes' => true,
             'notify_comments' => true,
+            'notify_mentions' => true,
             'notify_replies' => true,
             'notify_comment_likes' => false,
             'notify_reposts' => true,

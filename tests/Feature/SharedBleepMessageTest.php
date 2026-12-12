@@ -234,3 +234,46 @@ it('includes image thumbnails for safe bleeps and omits them for NSFW bleeps', f
         ->and($nsfwResponse->json('data.shared_bleep.media_url'))->toBeNull()
         ->and($nsfwResponse->json('data.shared_bleep.is_nsfw'))->toBeTrue();
 });
+
+it('previews shared video and audio bleeps with stream URLs', function () {
+    $sender = User::factory()->create();
+    $recipient = User::factory()->create();
+    $conversation = sharedBleepConversation($sender, $recipient);
+
+    $video = Bleep::factory()->create(['is_anonymous' => false, 'is_nsfw' => false]);
+    $video->media()->create([
+        'path' => 'bleeps/clip.mp4',
+        'type' => 'video',
+        'mime_type' => 'video/mp4',
+    ]);
+
+    $videoResponse = $this->actingAs($sender)
+        ->postJson('/messages', [
+            'conversation_id' => $conversation->id,
+            'shared_bleep_id' => $video->id,
+        ])
+        ->assertCreated();
+
+    expect($videoResponse->json('data.shared_bleep.media_type'))->toBe('video')
+        ->and($videoResponse->json('data.shared_bleep.media_url'))->toContain('bleeps/clip.mp4')
+        ->and($videoResponse->json('data.shared_bleep.media_mime'))->toBe('video/mp4');
+
+    $audio = Bleep::factory()->create(['is_anonymous' => false, 'is_nsfw' => false]);
+    $audio->media()->create([
+        'path' => 'bleeps/voice.mp3',
+        'type' => 'audio',
+        'mime_type' => 'audio/mpeg',
+        'duration_seconds' => 63,
+    ]);
+
+    $audioResponse = $this->actingAs($sender)
+        ->postJson('/messages', [
+            'conversation_id' => $conversation->id,
+            'shared_bleep_id' => $audio->id,
+        ])
+        ->assertCreated();
+
+    expect($audioResponse->json('data.shared_bleep.media_type'))->toBe('audio')
+        ->and($audioResponse->json('data.shared_bleep.media_url'))->toContain('bleeps/voice.mp3')
+        ->and($audioResponse->json('data.shared_bleep.media_duration'))->toBe(63);
+});

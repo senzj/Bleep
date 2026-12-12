@@ -3,6 +3,7 @@
 namespace App\Services\Chat;
 
 use App\Models\Message;
+use App\Models\User;
 use App\Services\ContentWindowService;
 use Illuminate\Support\Str;
 
@@ -19,8 +20,10 @@ class ChatMessageFormatter
             'sender:id,username,dname,profile_picture',
             'conversation.participants:id,username,dname',
             'deliveries.user:id,username,dname,profile_picture',
-            'mediaItems:id,message_id,media_path,media_type,media_kind,media_duration',
+            'mediaItems:id,message_id,media_path,media_type,media_kind,media_duration,media_metadata,content_hash',
             'reactions.user:id,username,dname,profile_picture',
+            'mentions:id,username,dname,profile_picture',
+            'pinnedBy:id,username,dname,profile_picture',
             'sharedBleep' => function ($query) {
                 $query->withTrashed()->with([
                     'user:id,username,dname,profile_picture',
@@ -31,7 +34,7 @@ class ChatMessageFormatter
             'replyTo' => function ($query) {
                 $query->withTrashed()->with([
                     'sender:id,username,dname,profile_picture',
-                    'mediaItems:id,message_id,media_path,media_type,media_kind,media_duration',
+                    'mediaItems:id,message_id,media_path,media_type,media_kind,media_duration,media_metadata,content_hash',
                     'sharedBleep' => function ($bleep) {
                         $bleep->withTrashed()->with([
                             'user:id,username,dname,profile_picture',
@@ -58,6 +61,8 @@ class ChatMessageFormatter
                 'media_type' => $item->media_type,
                 'media_kind' => $item->media_kind,
                 'media_duration' => $item->media_duration,
+                'media_metadata' => $item->media_metadata,
+                'content_hash' => $item->content_hash,
             ])
             ->values();
 
@@ -90,6 +95,8 @@ class ChatMessageFormatter
                     'media_type' => $item->media_type,
                     'media_kind' => $item->media_kind,
                     'media_duration' => $item->media_duration,
+                    'media_metadata' => $item->media_metadata,
+                    'content_hash' => $item->content_hash,
                 ])
                 ->values();
 
@@ -117,14 +124,23 @@ class ChatMessageFormatter
             ];
         }
 
-        $participantCount = $message->conversation->participants->count();
+        // Former members and stray pivots must never count towards delivery or
+        // read state, otherwise a one-to-one thread can wait on someone who is
+        // no longer part of it.
+        $activeParticipantIds = $message->conversation->activeParticipantIds(
+            $message->conversation->participants,
+        );
+
+        $participantCount = count($activeParticipantIds);
         $deliveryCount = $message->deliveries
             ->where('user_id', '!=', $message->sender_id)
+            ->whereIn('user_id', $activeParticipantIds)
             ->whereNotNull('delivered_at')
             ->count();
 
         $readDeliveries = $message->deliveries
             ->where('user_id', '!=', $message->sender_id)
+            ->whereIn('user_id', $activeParticipantIds)
             ->whereNotNull('read_at');
 
         $readCount = $readDeliveries->count();
@@ -155,6 +171,7 @@ class ChatMessageFormatter
         // same way it groups readers.
         $deliveredTo = $message->deliveries
             ->where('user_id', '!=', $message->sender_id)
+            ->whereIn('user_id', $activeParticipantIds)
             ->whereNotNull('delivered_at')
             ->map(fn ($delivery) => [
                 'id' => $delivery->user_id,
@@ -165,10 +182,20 @@ class ChatMessageFormatter
             ])
             ->values();
 
+        // Voice notes are "heard" the moment the recipient starts playing one.
+        // The sender always sees them as heard so their own note has no dot.
+        $voiceHeard = $viewerId !== null && (
+            (int) $message->sender_id === (int) $viewerId
+            || $message->deliveries->firstWhere('user_id', $viewerId)?->voice_heard_at !== null
+        );
+
         return [
             'id' => $message->id,
             'conversation_id' => $message->conversation_id,
             'sender_id' => $message->sender_id,
+            'type' => $message->type ?: 'user',
+            'system_event' => $message->system_event,
+            'system_meta' => $message->system_meta,
             'sender' => [
                 'id' => $message->sender?->id,
                 'username' => $message->sender?->username,
@@ -186,6 +213,16 @@ class ChatMessageFormatter
             'client_uuid' => $message->client_uuid,
             'is_edited' => (bool) $message->is_edited,
             'edited_at' => optional($message->edited_at)?->toIso8601String(),
+            'is_pinned' => $message->pinned_at !== null,
+            'pinned_at' => optional($message->pinned_at)?->toIso8601String(),
+            'pinned_by' => $message->pinnedBy ? [
+                'id' => $message->pinnedBy->id,
+                'username' => $message->pinnedBy->username,
+                'dname' => $message->pinnedBy->dname,
+                'profile_picture_url' => $message->pinnedBy->profile_picture_url,
+            ] : null,
+            'forwarded_from_message_id' => $message->forwarded_from_message_id,
+            'is_forwarded' => $message->forwarded_from_message_id !== null,
             'is_deleted' => $isDeleted,
             'deleted_at' => optional($message->deleted_at)?->toIso8601String(),
             'can_edit' => ! $isDeleted
@@ -197,6 +234,7 @@ class ChatMessageFormatter
                 && (int) $message->sender_id === (int) $viewerId
                 && ContentWindowService::canDelete($message->created_at),
             'status' => $status,
+            'voice_heard' => (bool) $voiceHeard,
             'delivery_count' => $deliveryCount,
             'read_count' => $readCount,
             'seen_by' => $seenBy,
@@ -207,6 +245,11 @@ class ChatMessageFormatter
             'reply_to' => $replyTo,
             'shared_bleep' => self::formatSharedBleep($message, $viewerId, $isDeleted),
             'reactions' => $reactions,
+            'mentions' => $isDeleted ? [] : $message->mentions->map(fn (User $mentioned) => [
+                'id' => $mentioned->id,
+                'username' => $mentioned->username,
+                'dname' => $mentioned->dname,
+            ])->values(),
         ];
     }
 
@@ -245,8 +288,10 @@ class ChatMessageFormatter
 
         $isAnonymous = (bool) $bleep->is_anonymous;
 
-        // NSFW posts never render a thumbnail inside chat.
-        $media = $bleep->is_nsfw ? null : $bleep->media->firstWhere('type', 'image');
+        // NSFW posts never render a media preview inside chat. Any media type
+        // is fair game for safe bleeps so shared video and audio posts show a
+        // preview instead of falling back to a text-only card.
+        $media = $bleep->is_nsfw ? null : $bleep->media->first();
 
         return [
             'id' => $bleep->id,
@@ -258,8 +303,14 @@ class ChatMessageFormatter
             'author_name' => $isAnonymous ? 'Anonymous' : ($bleep->user?->dname ?? 'Unknown'),
             'author_username' => $isAnonymous ? null : $bleep->user?->username,
             'author_profile_picture_url' => $isAnonymous ? null : $bleep->user?->profile_picture_url,
-            'media_url' => $media?->url(),
+            'media_url' => match (true) {
+                $media === null => null,
+                $media->type === 'image' => $media->url(),
+                default => route('media.stream', ['path' => $media->path]),
+            },
             'media_type' => $media?->type,
+            'media_mime' => $media?->mime_type,
+            'media_duration' => $media?->duration_seconds,
             'created_at' => optional($bleep->created_at)->toIso8601String(),
             'views' => (int) ($bleep->views ?? 0),
         ];

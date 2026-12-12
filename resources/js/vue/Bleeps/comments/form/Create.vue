@@ -1,6 +1,8 @@
 <script setup>
 import { ref, computed, nextTick } from 'vue';
 import LucideIcon from '../../../LucideIcons.vue';
+import MentionSuggestions from '../../../components/MentionSuggestions.vue';
+import { useMentionPicker } from '../../../composables/useMentionPicker';
 import { filesFromDrop } from '../../../../media/drag-drop';
 
 const MEDIA_ACCEPT = 'image/*,video/*,audio/*,.flac,.alac,.aac,.opus,.oga,.m4a,.aiff,.aif,.wma,.mkv,.mov,.m4v,.3gp';
@@ -61,6 +63,13 @@ const uploadProgress = ref(0);
 const charCount = computed(() => message.value.length);
 const maxChars = props.compact ? 255 : 1000;
 const textareaRef = ref(null);
+const mentions = useMentionPicker({
+    textareaRef,
+    getValue: () => message.value,
+    setValue: (value) => {
+        message.value = value;
+    },
+});
 
 const mediaPreview = computed(() => {
     if (!selectedMedia.value) return null;
@@ -102,6 +111,7 @@ const autoGrow = (el) => {
 };
 
 const handleTextareaInput = () => {
+    mentions.detect();
     nextTick(() => {
         autoGrow(textareaRef.value);
     });
@@ -231,6 +241,7 @@ const handleSubmit = async () => {
         isAnonymous.value = false;
         isNSFW.value = false;
         clearMedia();
+        mentions.close();
 
         if (textareaRef.value) {
             textareaRef.value.style.height = 'auto';
@@ -259,6 +270,7 @@ const handleCancel = () => {
     isAnonymous.value = false;
     isNSFW.value = false;
     clearMedia();
+    mentions.close();
     emit('cancelled');
 };
 </script>
@@ -306,18 +318,29 @@ const handleCancel = () => {
         <form @submit.prevent="handleSubmit" class="flex flex-col gap-3">
             <!-- Textarea -->
             <div>
-                <textarea
-                    ref="textareaRef"
-                    v-model="message"
-                    :maxlength="maxChars"
-                    rows="1"
-                    :data-min-height="compact ? 32 : 48"
-                    class="textarea textarea-bordered w-full resize-none text-sm leading-snug"
-                    :class="{ 'min-h-9': compact, 'min-h-12': !compact }"
-                    :placeholder="replyToCommentId ? 'Write a reply...' : 'Write a comment...'"
-                    :disabled="isSubmitting"
-                    @input="handleTextareaInput"
-                ></textarea>
+                <div class="relative">
+                    <textarea
+                        ref="textareaRef"
+                        v-model="message"
+                        :maxlength="maxChars"
+                        rows="1"
+                        :data-min-height="compact ? 32 : 48"
+                        class="textarea textarea-bordered w-full resize-none text-sm leading-snug"
+                        :class="{ 'min-h-9': compact, 'min-h-12': !compact }"
+                        :placeholder="replyToCommentId ? 'Write a reply...' : 'Write a comment...'"
+                        :disabled="isSubmitting"
+                        @input="handleTextareaInput"
+                        @keydown="mentions.onKeydown"
+                        @blur="mentions.onBlur"
+                    ></textarea>
+
+                    <MentionSuggestions
+                        :open="mentions.isOpen.value"
+                        :suggestions="mentions.suggestions.value"
+                        :highlighted="mentions.highlighted.value"
+                        @choose="mentions.choose"
+                    />
+                </div>
 
                 <div v-if="!compact" class="text-xs text-base-content/50 mt-1 text-right">
                     {{ charCount }}/{{ maxChars }}

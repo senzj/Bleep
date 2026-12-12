@@ -150,6 +150,122 @@
     }
 }
 
+/* ── Volume slider ─────────────────────────────────────────────────────── */
+/* Thinner than the seek bar, with a thumb large enough to grab on a phone. */
+.bleep-video-controls input[type="range"].bleep-video-volume-slider {
+    accent-color: var(--color-primary);
+    height: 4px;
+    min-height: 4px;
+    padding: 0;
+    background: transparent;
+    touch-action: pan-y;
+}
+
+.bleep-video-volume-slider::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    background: #fff;
+}
+
+.bleep-video-volume-slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: 0;
+    border-radius: 9999px;
+    background: #fff;
+}
+
+/* ── Gesture feedback ──────────────────────────────────────────────────── */
+/* Anchored over the seek thumb by gestures.js so the chip reads as "the
+   playhead jumped here" instead of a toast in the middle of the video. */
+.bleep-video-gesture-feedback {
+    position: absolute;
+    z-index: 24;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+    transform: translateX(-50%);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 140ms ease, visibility 0s linear 140ms;
+}
+
+.bleep-video-gesture-feedback.is-visible {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 140ms ease;
+}
+
+.bleep-video-gesture-indicator {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.5rem;
+    height: 2rem;
+    padding: 0 0.6rem;
+    border-radius: 9999px;
+    /* Deliberately translucent: the frame must stay visible behind it. */
+    background: rgb(0 0 0 / 0.35);
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    backdrop-filter: blur(6px);
+}
+
+/* Keep the thumb visible while a gesture chip is showing so the two read as
+   one control. */
+.bleep-video-controls .bleep-video-seek.is-gesture {
+    --seek-track: 5px;
+    --seek-thumb: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bleep-video-gesture-feedback {
+        transition: none;
+    }
+}
+
+/* Persistent hold hint: tells the person the drag-down gesture exists while
+   the rate chip keeps following the playhead. */
+.bleep-video-hold-hint {
+    position: absolute;
+    top: 0.75rem;
+    left: 50%;
+    z-index: 26;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: 9999px;
+    background: rgb(0 0 0 / 0.55);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translateX(-50%);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 140ms ease, visibility 0s linear 140ms;
+    backdrop-filter: blur(6px);
+}
+
+.bleep-video-hold-hint.is-visible {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 140ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bleep-video-hold-hint {
+        transition: none;
+    }
+}
+
 /* ── Seek preview thumbnail ────────────────────────────────────────────── */
 .bleep-video-preview {
     --preview-ratio: 16 / 9;
@@ -327,9 +443,13 @@
 }
 
 /* ── Fullscreen ────────────────────────────────────────────────────────── */
-/* Fullscreen must fill the screen and stay centered instead of keeping the
-   thumbnail's fixed grid height. */
-[data-media-index]:fullscreen {
+/* The player shell is the fullscreen surface: the video is contained at its
+   real aspect ratio, the custom bar stays anchored to the bottom, and gallery
+   decoration (skeleton, +N badge) never sits over the picture. */
+.bleep-video-shell:fullscreen,
+.bleep-video-shell:-webkit-full-screen,
+[data-media-index]:fullscreen,
+[data-media-index]:-webkit-full-screen {
     display: flex;
     width: 100vw;
     height: 100vh;
@@ -337,16 +457,39 @@
     max-height: none;
     align-items: center;
     justify-content: center;
+    padding: 0;
     background: #000;
 }
 
-[data-media-index]:fullscreen video,
-[data-media-index]:fullscreen > div {
+.bleep-video-shell:fullscreen video,
+.bleep-video-shell:-webkit-full-screen video,
+[data-media-index]:fullscreen video {
     width: 100% !important;
     height: 100% !important;
     max-width: none !important;
     max-height: none !important;
-    object-fit: contain;
+    object-fit: contain !important;
+    background: #000;
+    /* Gallery tiles keep the video click-through so the card opens the viewer.
+       Fullscreen has no card to open, and the gesture layer lives on the video,
+       so the element has to receive input there. */
+    pointer-events: auto;
+}
+
+.bleep-video-shell:fullscreen .bleep-video-controls,
+[data-media-index]:fullscreen .bleep-video-controls {
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+}
+
+.bleep-video-shell:fullscreen .media-skeleton,
+.bleep-video-shell:fullscreen [data-media-overflow],
+[data-media-index]:fullscreen .media-skeleton,
+[data-media-index]:fullscreen [data-media-overflow] {
+    display: none !important;
+}
+
+.bleep-video-shell:fullscreen .bleep-video-hold-hint {
+    top: calc(0.75rem + env(safe-area-inset-top));
 }
 
 #media-modal-video:fullscreen,

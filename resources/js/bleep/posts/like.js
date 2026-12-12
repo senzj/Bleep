@@ -14,22 +14,29 @@ const likeButtonsFor = (bleepId) =>
     document.querySelectorAll(`.like-btn[data-bleep-id="${bleepId}"]`);
 
 /**
- * A liked heart is filled and turns into a "broken" heart while hovered, so a
- * click clearly reads as "unlike". The icon is only re-rendered when the name
- * actually changes, keeping the optimistic click on the same frame.
+ * A liked heart turns into a "broken" heart (with an "Unlike" label) while
+ * hovered, so a click clearly reads as "unlike". The two icons are both in the
+ * markup and CSS toggles them, which keeps the swap out of Lucide's renderer
+ * (replacing Vue-owned icon nodes used to corrupt the DOM). The label is
+ * re-derived from the count so hover state never erases the number.
  */
-const syncLikeIcon = (button) => {
-    const heart = button.querySelector('.heart-icon');
-    if (!heart) return;
-
+const syncLikeHover = (button) => {
     const liked = button.classList.contains(LIKED_CLASS);
     const hovering = canHover && button.matches(':hover');
-    const nextIcon = liked && hovering ? 'heart-crack' : 'heart';
 
-    if (heart.getAttribute('data-lucide') === nextIcon) return;
+    const desktop = button.querySelector('.like-text');
+    if (!desktop) return;
 
-    heart.setAttribute('data-lucide', nextIcon);
-    window.createLucideIcons?.(button);
+    const countElem = button.querySelector('.like-count');
+    const count = parseInt(countElem?.textContent || '0', 10) || 0;
+
+    if (liked && hovering) {
+        desktop.textContent = 'Unlike';
+        return;
+    }
+
+    const suffix = count === 1 ? (liked ? 'Liked' : 'Like') : 'Likes';
+    desktop.textContent = `${count} ${suffix}`;
 };
 
 const paintLikeState = (bleepId, liked, count) => {
@@ -37,18 +44,10 @@ const paintLikeState = (bleepId, liked, count) => {
         button.classList.toggle(LIKED_CLASS, liked);
         button.setAttribute('aria-pressed', liked ? 'true' : 'false');
 
-        syncLikeIcon(button);
-
         const mobile = button.querySelector('.like-count');
         if (mobile) mobile.textContent = String(count);
 
-        const desktop = button.querySelector('.like-text');
-        if (desktop) {
-            const suffix = count === 1
-                ? (liked ? 'Liked' : 'Like')
-                : 'Likes';
-            desktop.textContent = `${count} ${suffix}`;
-        }
+        syncLikeHover(button);
     });
 
     // A bleep can appear more than once (reposts); keep every copy in sync.
@@ -56,8 +55,8 @@ const paintLikeState = (bleepId, liked, count) => {
         el.textContent = String(count);
     });
     document.querySelectorAll(`.like-text[data-bleep-id="${bleepId}"]`).forEach((el) => {
-        const suffix = count === 1 ? (liked ? 'Liked' : 'Like') : 'Likes';
-        el.textContent = `${count} ${suffix}`;
+        const button = el.closest('.like-btn');
+        if (button) syncLikeHover(button);
     });
 };
 
@@ -67,14 +66,14 @@ if (canHover) {
         const button = e.target.closest('.like-btn');
         if (!button) return;
 
-        syncLikeIcon(button);
+        syncLikeHover(button);
     }, true);
 
     document.addEventListener('pointerout', (e) => {
         const button = e.target.closest('.like-btn');
         if (!button) return;
 
-        syncLikeIcon(button);
+        syncLikeHover(button);
     }, true);
 }
 

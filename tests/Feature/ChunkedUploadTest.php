@@ -280,3 +280,62 @@ it('attaches a completed upload when updating a bleep', function () {
         ->and($media->path)->toStartWith('bleep/'.$bleep->id.'/')
         ->and(MediaUpload::where('upload_id', $uploadId)->exists())->toBeFalse();
 });
+
+it('explains why an oversized file cannot start uploading', function () {
+    $user = User::factory()->create();
+    $maxBytes = (int) config('media.max_bleep_file_kb') * 1024;
+
+    $response = $this->actingAs($user)->postJson('/uploads/init', [
+        'original_name' => 'holiday.mp4',
+        'size' => $maxBytes + 1,
+        'total_chunks' => 1,
+    ]);
+
+    $response->assertStatus(422);
+
+    expect($response->json('message'))->toContain('larger than')
+        ->and(MediaUpload::where('user_id', $user->id)->exists())->toBeFalse();
+});
+
+it('explains why a file type cannot be uploaded in chunks', function () {
+    $user = User::factory()->create();
+
+    $response = $this->actingAs($user)->postJson('/uploads/init', [
+        'original_name' => 'payload.exe',
+        'size' => 10,
+        'total_chunks' => 1,
+    ]);
+
+    $response->assertStatus(422);
+
+    expect($response->json('message'))->toContain('not supported');
+});
+
+it('explains why a chunk was rejected', function () {
+    config(['media.chunk_size_kb' => 64]);
+
+    $user = User::factory()->create();
+    $uploadId = initUpload($user, 10, 1)->json('upload_id');
+
+    $response = $this->actingAs($user)->post("/uploads/{$uploadId}/chunk", [
+        'index' => 0,
+        'chunk' => UploadedFile::fake()->create('chunk', 400),
+    ], ['Accept' => 'application/json']);
+
+    $response->assertStatus(422);
+
+    expect($response->json('message'))->toContain('larger than the server accepts');
+});
+
+it('explains which file types a bleep accepts', function () {
+    $user = User::factory()->create();
+
+    $response = $this->actingAs($user)->post('/bleeps', [
+        'message' => 'A text file is not media.',
+        'media' => [UploadedFile::fake()->createWithContent('notes.txt', 'hello')],
+    ], ['Accept' => 'application/json']);
+
+    $response->assertStatus(422);
+
+    expect($response->json('message'))->toContain('Only these file types');
+});

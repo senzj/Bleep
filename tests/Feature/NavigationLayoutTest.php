@@ -208,12 +208,64 @@ it('puts the signed-in announcement in the home right panel', function () {
         ->and($body)->toContain('id="left-panel"');
 });
 
+it('hides the announcement and side panels on phones', function () {
+    SystemSettings::update([
+        'announcement_enabled' => true,
+        'announcement_message' => 'Desktop-only notice.',
+    ]);
+
+    $user = User::factory()->create();
+
+    $body = $this->actingAs($user)->get('/')->assertSuccessful()->getContent();
+
+    // The panels stay in the DOM for the desktop columns, but start hidden
+    // below `lg` so phones get the feed straight away.
+    expect($body)->toContain('hidden lg:block order-1 lg:order-1')
+        ->and($body)->toContain('hidden lg:block order-3 lg:order-3');
+});
+
+it('hides the guest announcement strip on phones', function () {
+    SystemSettings::update([
+        'announcement_enabled' => true,
+        'announcement_message' => 'Mobile guests skip this.',
+    ]);
+
+    $this->get('/')
+        ->assertSuccessful()
+        ->assertSee('mb-3 hidden lg:block', false)
+        ->assertSee('Mobile guests skip this.');
+});
+
 it('centers the guest feed without side columns', function () {
     $body = $this->get('/')->assertSuccessful()->getContent();
 
     expect($body)->toContain('mx-auto mt-7 w-full max-w-160')
         ->and($body)->not->toContain('lg:col-span-6 lg:col-start-4 lg:row-start-1')
         ->and($body)->not->toContain('id="right-panel"', false);
+});
+
+it('puts the guest announcement in the right rail at xl', function () {
+    SystemSettings::update([
+        'announcement_enabled' => true,
+        'announcement_message' => 'Right rail notice.',
+    ]);
+
+    $body = $this->get('/')->assertSuccessful()->getContent();
+
+    // The banner is a direct grid child: above the feed below xl, and in the
+    // third column beside the centered feed on wider screens.
+    expect($body)
+        ->toContain('order-first mb-3 hidden lg:block xl:order-none xl:col-start-3 xl:row-start-1')
+        ->and(substr_count($body, 'data-announcement="admin"'))->toBe(1);
+
+    $center = strpos($body, 'id="center-panel"');
+    $banner = strpos($body, 'data-announcement="admin"');
+
+    expect($banner)->not->toBeFalse()
+        ->and($center)->not->toBeFalse()
+        ->and($banner)->toBeGreaterThan($center);
+
+    SystemSettings::update(['announcement_enabled' => false]);
 });
 
 it('shows the admin announcement to guests and removes it when disabled', function () {

@@ -1,0 +1,86 @@
+/* Post galleries: an image-only 4+ gallery becomes one fanned deck. The deck
+   expands flat before the viewer opens so the click has a visible response.
+   These classes are Blade-only; the chat stack keeps its own Vue styles. */
+.media-stack {
+    position: relative;
+    width: 100%;
+    padding-top: 0.75rem;
+}
+
+.media-stack__deck {
+    position: relative;
+    width: min(100%, 22rem);
+    margin-inline: auto;
+    aspect-ratio: 1;
+}
+
+.media-stack__card {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 1rem;
+    background: var(--color-base-200);
+    box-shadow:
+        0 0 0 1px color-mix(in oklab, var(--color-base-content) 10%, transparent),
+        0 10px 24px -14px rgb(0 0 0 / 0.55);
+    transform-origin: bottom center;
+    transition: transform 300ms ease, opacity 240ms ease;
+}
+
+.media-stack__card--back {
+    z-index: 1;
+    transform: translateY(-0.5rem) rotate(-2deg);
+}
+
+.media-stack__card--middle {
+    z-index: 2;
+    transform: translateY(-0.25rem) rotate(1deg);
+}
+
+.media-stack__card--front {
+    z-index: 3;
+    transform: translateY(0) rotate(0);
+}
+
+.media-stack:hover .media-stack__card--back,
+.media-stack:active .media-stack__card--back {
+    transform: translateY(-1rem) rotate(-6deg);
+}
+
+.media-stack:hover .media-stack__card--middle,
+.media-stack:active .media-stack__card--middle {
+    transform: translateY(-0.5rem) rotate(3deg);
+}
+
+.media-stack:hover .media-stack__card--front,
+.media-stack:active .media-stack__card--front {
+    transform: scale(1.03);
+}
+
+.media-stack.is-expanding .media-stack__card {
+    opacity: 0.85;
+    transform: translateY(0) rotate(0) scale(1.06);
+}
+
+.media-stack__count {
+    position: absolute;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.6rem;
+    border-radius: 9999px;
+    background: rgb(0 0 0 / 0.55);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    backdrop-filter: blur(4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .media-stack__card {
+        transition: none;
+    }
+}

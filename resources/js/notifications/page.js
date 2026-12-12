@@ -243,15 +243,54 @@ function initInbox(container) {
         }
 
         if (emptyNote) {
-            emptyNote.hidden = rows.length > 0 || Boolean(item.body);
+            // Social activity is fully described by the title/body; no need to
+            // tell the reader there are "no further details".
+            emptyNote.hidden = Boolean(item.is_social) || rows.length > 0 || Boolean(item.body);
         }
 
         const actorLink = node.querySelector('[data-row-actor-link]');
 
         if (actorLink && item.actor?.url) {
             actorLink.href = item.actor.url;
-            actorLink.textContent = `View @${item.actor.username || item.actor.dname}`;
+            actorLink.textContent = 'Visit their profile';
             actorLink.hidden = false;
+        }
+
+        const messageBtn = node.querySelector('[data-row-message]');
+
+        if (messageBtn && item.can_message && item.actor?.id) {
+            messageBtn.hidden = false;
+            messageBtn.addEventListener('click', async () => {
+                messageBtn.disabled = true;
+
+                try {
+                    const response = await fetch(item.message_url || '/chat/conversations/direct', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            Accept: 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-TOKEN': csrfToken(),
+                        },
+                        body: JSON.stringify({ user_id: item.actor.id }),
+                    });
+
+                    if (!response.ok) {
+                        throw new Error('Unable to start conversation');
+                    }
+
+                    const data = await response.json();
+                    const conversationId = data?.data?.id;
+
+                    queueRead(item.id);
+                    window.location.href = conversationId ? `/chat/${conversationId}` : '/chat';
+                } catch {
+                    messageBtn.disabled = false;
+                }
+            });
+        } else if (messageBtn) {
+            messageBtn.hidden = true;
         }
 
         const action = node.querySelector('[data-row-action]');

@@ -1,6 +1,7 @@
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useMessageStore } from '../../store/useMessageStore';
+import LucideIcons from '../../../LucideIcons.vue';
 
 const emit = defineEmits(['close', 'created']);
 
@@ -56,11 +57,7 @@ const submit = async () => {
 	}
 };
 
-onMounted(async () => {
-	await nextTick();
-	if (window.createLucideIcons) {
-		window.createLucideIcons();
-	}
+onMounted(() => {
 	if (!store.state.userDirectory.length) {
 		store.fetchUserDirectory();
 	}
@@ -73,7 +70,7 @@ onMounted(async () => {
 			<div class="mb-4 flex items-center justify-between">
 				<h3 class="text-lg font-bold">Create Group Chat</h3>
 				<button class="btn btn-ghost btn-sm btn-circle" type="button" @click="emit('close')">
-					<i data-lucide="x" class="lucide lucide-sm"></i>
+					<LucideIcons name="x" :size="18" />
 				</button>
 			</div>
 

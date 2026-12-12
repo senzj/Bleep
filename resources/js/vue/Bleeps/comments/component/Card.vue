@@ -1,9 +1,12 @@
 <script setup>
-import { ref, computed, nextTick } from 'vue';
+import { ref, computed, nextTick, onMounted } from 'vue';
 import LucideIcon from '../../../LucideIcons.vue';
 import DropdownMenu from '../../../components/DropdownMenu.vue';
+import MentionSuggestions from '../../../components/MentionSuggestions.vue';
 import CommentMedia from './Media.vue';
 import { formatRelativeTime } from '../../../../utils/relativeTime.js';
+import { mentionSegments } from '../../../../utils/mentions.js';
+import { useMentionPicker } from '../../../composables/useMentionPicker';
 import { filesFromDrop } from '../../../../media/drag-drop';
 
 const MEDIA_ACCEPT = 'image/*,video/*,audio/*,.flac,.alac,.aac,.opus,.oga,.m4a,.aiff,.aif,.wma,.mkv,.mov,.m4v,.3gp';
@@ -213,6 +216,9 @@ const loadReplies = async () => {
     }
 };
 
+// ── Mentions
+const mentionRuns = computed(() => mentionSegments(props.comment.message));
+
 // ── Reply form
 const showReplyForm = ref(false);
 const replyMessage = ref('');
@@ -220,6 +226,14 @@ const replyMedia = ref(null);
 const replyIsAnonymous = ref(false);
 const isSubmittingReply = ref(false);
 const replyUploadProgress = ref(0);
+const replyTextareaRef = ref(null);
+const replyMentions = useMentionPicker({
+    textareaRef: replyTextareaRef,
+    getValue: () => replyMessage.value,
+    setValue: (value) => {
+        replyMessage.value = value;
+    },
+});
 
 const handleReply = () => {
     if (!props.authenticatedUserId) {
@@ -332,6 +346,14 @@ const editCurrentMediaPath = ref(null);
 const editRemoveCurrentMedia = ref(false);
 const editIsSubmitting = ref(false);
 const editUploadProgress = ref(0);
+const editTextareaRef = ref(null);
+const editMentions = useMentionPicker({
+    textareaRef: editTextareaRef,
+    getValue: () => editMessage.value,
+    setValue: (value) => {
+        editMessage.value = value;
+    },
+});
 
 const editMediaPreview = computed(() => {
     if (!editSelectedMedia.value) return null;
@@ -579,6 +601,28 @@ const reportComment = () => {
     }));
 };
 
+// ── Deep-link highlight (notification ?comment=ID)
+const highlighted = ref(false);
+
+onMounted(() => {
+    const target = new URLSearchParams(window.location.search).get('comment');
+
+    if (!target || Number(target) !== Number(props.comment.id)) {
+        return;
+    }
+
+    highlighted.value = true;
+    nextTick(() => {
+        document
+            .querySelector(`[data-comment-id="${props.comment.id}"]`)
+            ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+
+    window.setTimeout(() => {
+        highlighted.value = false;
+    }, 3200);
+});
+
 </script>
 
 <template>
@@ -586,6 +630,7 @@ const reportComment = () => {
         :class="[
             showReplyForm ? 'border-2 border-primary' : `border ${borderClass}`,
             componentClass,
+            highlighted ? 'comment-highlight' : '',
             isReply ? 'p-3.5' : 'p-3.5'
         ]"
         :data-comment-id="comment.id"
@@ -722,15 +767,28 @@ const reportComment = () => {
             <div>
                 <!-- Edit Form -->
                 <div v-if="isEditing" class="space-y-2">
-                    <textarea
-                        v-model="editMessage"
-                        :class="textSize"
-                        class="textarea textarea-bordered w-full resize-none"
-                        maxlength="1000"
-                        rows="3"
-                        placeholder="Edit your comment..."
-                        :disabled="editIsSubmitting"
-                    ></textarea>
+                    <div class="relative">
+                        <textarea
+                            ref="editTextareaRef"
+                            v-model="editMessage"
+                            :class="textSize"
+                            class="textarea textarea-bordered w-full resize-none"
+                            maxlength="1000"
+                            rows="3"
+                            placeholder="Edit your comment..."
+                            :disabled="editIsSubmitting"
+                            @input="editMentions.detect"
+                            @keydown="editMentions.onKeydown"
+                            @blur="editMentions.onBlur"
+                        ></textarea>
+
+                        <MentionSuggestions
+                            :open="editMentions.isOpen.value"
+                            :suggestions="editMentions.suggestions.value"
+                            :highlighted="editMentions.highlighted.value"
+                            @choose="editMentions.choose"
+                        />
+                    </div>
 
                     <!-- Current media -->
                     <div v-if="hasEditCurrentMedia" class="space-y-2">
@@ -867,7 +925,10 @@ const reportComment = () => {
                         <!-- Comment content (hidden behind NSFW cover unless revealed) -->
                         <template v-if="!isNSFW || nsfwRevealed">
                             <p v-if="comment.message" :class="textSize" class="comment-message text-base-content whitespace-pre-wrap wrap-break-words mb-1.5">
-                                {{ comment.message }}
+                                <template v-for="(run, index) in mentionRuns" :key="index">
+                                    <strong v-if="run.mention" class="font-semibold">{{ run.text }}</strong>
+                                    <template v-else>{{ run.text }}</template>
+                                </template>
                             </p>
                             <CommentMedia
                                 v-if="comment.media"
@@ -976,15 +1037,28 @@ const reportComment = () => {
                 </button>
             </div>
 
-            <textarea
-                v-model="replyMessage"
-                maxlength="1000"
-                rows="2"
-                :class="textSize"
-                class="textarea textarea-bordered w-full resize-none"
-                placeholder="Write a reply..."
-                :disabled="isSubmittingReply"
-            ></textarea>
+            <div class="relative">
+                <textarea
+                    ref="replyTextareaRef"
+                    v-model="replyMessage"
+                    maxlength="1000"
+                    rows="2"
+                    :class="textSize"
+                    class="textarea textarea-bordered w-full resize-none"
+                    placeholder="Write a reply..."
+                    :disabled="isSubmittingReply"
+                    @input="replyMentions.detect"
+                    @keydown="replyMentions.onKeydown"
+                    @blur="replyMentions.onBlur"
+                ></textarea>
+
+                <MentionSuggestions
+                    :open="replyMentions.isOpen.value"
+                    :suggestions="replyMentions.suggestions.value"
+                    :highlighted="replyMentions.highlighted.value"
+                    @choose="replyMentions.choose"
+                />
+            </div>
 
             <!-- Reply Actions -->
             <div :class="isReply ? 'gap-1 flex-wrap' : 'gap-2'" class="flex items-center justify-between">
@@ -1072,6 +1146,12 @@ const reportComment = () => {
 <style scoped>
 .comment-card {
     animation: slideIn 0.3s ease-out;
+}
+
+.comment-highlight {
+    box-shadow: 0 0 0 2px var(--color-primary, #6366f1);
+    background-color: color-mix(in oklab, var(--color-primary, #6366f1) 12%, transparent);
+    transition: background-color 0.3s ease, box-shadow 0.3s ease;
 }
 
 @keyframes slideIn {

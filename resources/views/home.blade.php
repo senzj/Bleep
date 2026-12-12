@@ -29,9 +29,8 @@
     <x-slot:title>Home</x-slot:title>
 
     @php
-        // Guests get a single, centered feed column. No side panels are
-        // rendered at all, so no empty notification or announcement column is
-        // reserved on any layout or orientation.
+        // Guests get a single, centered feed column plus an announcement rail
+        // on wide screens. No notification column or empty panel is rendered.
         $guest = ! Auth::check();
 
         $navLayout = 'horizontal';
@@ -45,7 +44,7 @@
     {{-- Vertical navbar: [spacer | feed | merged panels] on xl, [feed | merged panels] on lg.
          xl:pr-58 equals the sidebar width (w-58) so the feed lands on the true screen center. --}}
     <div class="grid grid-cols-1 gap-2 lg:gap-3 {{ $guest
-        ? 'mx-auto mt-7 w-full max-w-160'
+        ? 'mx-auto mt-7 w-full max-w-160 xl:max-w-none xl:grid-cols-[minmax(0,1fr)_minmax(0,40rem)_minmax(0,1fr)]'
         : ($vertical
             ? 'lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_minmax(0,40rem)_minmax(0,1fr)] xl:pr-58 mt-7'
             : 'lg:grid-cols-12') }}">
@@ -54,7 +53,7 @@
             @unless ($vertical)
                 {{-- Horizontal layout: system notes live beside the feed, so
                      they never add a row above the centre column. --}}
-                <div class="order-1 lg:order-1 lg:col-span-3 lg:col-start-1 lg:row-start-1" id="left-panel">
+                <div class="hidden lg:block order-1 lg:order-1 lg:col-span-3 lg:col-start-1 lg:row-start-1" id="left-panel">
                     <x-announcement.system />
                 </div>
             @endunless
@@ -62,24 +61,17 @@
 
         {{-- Center panel - main content --}}
         <div class="{{ $guest
-            ? 'min-w-0'
+            ? 'min-w-0 xl:col-start-2 xl:row-start-1'
             : ($vertical
                 ? 'order-1 lg:order-0 lg:col-start-1 lg:row-start-1 xl:col-start-2'
                 : 'order-2 lg:order-2 lg:col-span-6 lg:col-start-4 lg:row-start-1') }}" id="center-panel">
 
-            @guest
-                {{-- Guests have no side panel, so the admin banner sits above
-                     the feed on the home page only. --}}
-                <div class="mb-3">
-                    <x-announcement.banner flush />
-                </div>
-            @endguest
-
             @auth
                 @if ($vertical)
                     {{-- Vertical layout: system notes above the feed; the right
-                         column below carries the banner and online friends. --}}
-                    <div class="mb-3">
+                         column below carries the banner and online friends.
+                         Phones hide them so the feed starts at the top. --}}
+                    <div class="mb-3 hidden lg:block">
                         <x-announcement.system />
                     </div>
                 @endif
@@ -338,13 +330,22 @@
 
         </div>
 
+        @guest
+            {{-- Guests have no side panel, so on wide screens the server
+                 announcement takes the right column beside the centered feed.
+                 Below xl it stacks above the feed; phones hide it. --}}
+            <div class="order-first mb-3 hidden lg:block xl:order-none xl:col-start-3 xl:row-start-1 xl:mb-0 xl:ml-auto xl:max-w-sm">
+                <x-announcement.banner flush />
+            </div>
+        @endguest
+
         @auth
             {{-- Right panel: banner, online friends and trending. In the
                  horizontal layout it is the third column; in the vertical
                  layout it is the second content column. --}}
             <div class="{{ $vertical
-                ? 'order-2 lg:order-2 lg:col-start-2 lg:row-start-1 xl:col-start-3'
-                : 'order-3 lg:order-3 lg:col-span-3 lg:col-start-10 lg:row-start-1' }}" id="right-panel">
+                ? 'hidden lg:block order-2 lg:order-2 lg:col-start-2 lg:row-start-1 xl:col-start-3'
+                : 'hidden lg:block order-3 lg:order-3 lg:col-span-3 lg:col-start-10 lg:row-start-1' }}" id="right-panel">
                 <x-home.side-panel />
             </div>
         @endauth

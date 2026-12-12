@@ -224,10 +224,12 @@ it('returns expanded details and navigation labels for actionable notifications'
 
     $response->assertOk();
 
+    // Social activity is fully described by the title/body, so it carries no
+    // "Content / Category / Received" detail rows.
     expect($items['bleep.shared']['requires_navigation'])->toBeTrue()
         ->and($items['bleep.shared']['action_label'])->toBe('View bleep')
-        ->and(collect($items['bleep.shared']['details'])->pluck('label'))->toContain('Content')
-        ->and(collect($items['bleep.shared']['details'])->pluck('value'))->toContain('A shared bleep');
+        ->and($items['bleep.shared']['is_social'])->toBeTrue()
+        ->and($items['bleep.shared']['details'])->toBe([]);
 
     expect($items['profile.visited']['action_label'])->toBe('View profile')
         ->and($items['account.signed_in']['action_label'])->toBe('Review account security')
@@ -319,6 +321,38 @@ it('marks every notification as read', function () {
         ->assertJsonPath('unread_count', 0);
 
     expect(Notification::where('user_id', $user->id)->whereNull('read_at')->count())->toBe(0);
+});
+
+it('offers a message action only to friends', function () {
+    $user = User::factory()->create();
+    $friend = User::factory()->create(['dname' => 'Friend']);
+    $stranger = User::factory()->create(['dname' => 'Stranger']);
+
+    // Mutual follow makes the actor a friend.
+    $user->following()->attach($friend->id);
+    $friend->following()->attach($user->id);
+
+    // One-way follow stays a stranger.
+    $stranger->following()->attach($user->id);
+
+    inboxNotification($user, [
+        'actor_id' => $friend->id,
+        'data' => ['actor_name' => 'Friend'],
+    ]);
+    inboxNotification($user, [
+        'actor_id' => $stranger->id,
+        'data' => ['actor_name' => 'Stranger'],
+    ]);
+
+    $items = collect($this->actingAs($user)
+        ->getJson(route('notifications.inbox'))
+        ->assertOk()
+        ->json('notifications'))
+        ->keyBy('actor.id');
+
+    expect($items[$friend->id]['can_message'])->toBeTrue()
+        ->and($items[$friend->id]['message_url'])->toBe(route('chat.conversations.direct'))
+        ->and($items[$stranger->id]['can_message'])->toBeFalse();
 });
 
 it('links the navigation bell to the notification page instead of a dropdown', function () {

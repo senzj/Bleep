@@ -2,68 +2,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const prefs = {
         showNsfw: document.body?.dataset?.showNsfw === '1',
         blurNsfw: document.body?.dataset?.blurNsfw !== '0',
-        autoplayVideos: document.body?.dataset?.autoplayVideos !== '0',
     };
 
-    function setSrcForDeferred(container) {
-        // Handle both data-media-src and data-src attributes
-        container.querySelectorAll('[data-media-src], [data-src]').forEach(el => {
-            const tag = el.tagName.toLowerCase();
-            const src = el.getAttribute('data-media-src') || el.getAttribute('data-src');
-            if (!src) return;
+    /**
+     * NSFW media stays deferred until it is revealed. Handing the content to
+     * the lazy loader means only the images actually on screen are fetched;
+     * videos go through the one-at-a-time queue in video/autoplay.js.
+     */
+    function loadRevealedMedia(content) {
+        window.loadNewMedia?.(content);
 
-            // NSFW media bypasses the lazy loader, so clear its skeleton here.
-            window.clearMediaPending?.(el);
-
-            if (tag === 'img') el.setAttribute('src', src);
-            if (tag === 'source') {
-                const parentVideo = el.closest('video');
-
-                // Only set src if not already set (to avoid refetching)
-                if (!el.src || el.src !== src) {
-                    el.setAttribute('src', src);
-                    const mime = el.getAttribute('data-media-mime') || el.getAttribute('type');
-                    if (mime) el.setAttribute('type', mime);
-
-                    if (parentVideo) {
-                        try {
-                            parentVideo.load();
-                            // Autoplay video after it's loaded (muted to respect browser policies)
-                            if (prefs.autoplayVideos) {
-                                parentVideo.addEventListener('loadedmetadata', () => {
-                                    if (parentVideo.muted) {
-                                        parentVideo.play().catch(() => {});
-                                    }
-                                }, { once: true });
-                            }
-                        } catch (e) {}
-                    }
-                } else if (parentVideo && parentVideo.muted && prefs.autoplayVideos) {
-                    // Source already loaded — just autoplay if needed
-                    parentVideo.play().catch(() => {});
-                }
-            }
-            if (tag === 'video') {
-                // Only set src if not already set
-                if (!el.src || el.src !== src) {
-                    el.setAttribute('src', src);
-                    try {
-                        el.load();
-                        // Autoplay after loaded
-                        if (prefs.autoplayVideos) {
-                            el.addEventListener('loadedmetadata', () => {
-                                if (el.muted) {
-                                    el.play().catch(() => {});
-                                }
-                            }, { once: true });
-                        }
-                    } catch (e) {}
-                } else if (el.muted && prefs.autoplayVideos) {
-                    // Video already loaded — just autoplay if needed
-                    el.play().catch(() => {});
-                }
-            }
-        });
+        // The viewer just pressed View: start the first video now so the reveal
+        // feels instant. The rest are left to the viewport observer/queue —
+        // queuing every video here opened a stream per tile and starved the
+        // upload and infinite-scroll requests on a phone.
+        const first = content.querySelector('video');
+        if (first) window.requestVideoLoad?.(first, { priority: true });
     }
 
     function clearDeferred(container) {
@@ -119,14 +73,17 @@ document.addEventListener('DOMContentLoaded', () => {
             const txt = content.getAttribute('data-bleep-message') || '';
             const msg = content.querySelector('.nsfw-message');
             if (msg) msg.textContent = txt;
-            content.classList.remove('hidden');
-            setSrcForDeferred(content);
 
-            // Re-initialize video players for videos in revealed content
-            // This ensures they get added back to the intersection observer for autoplay
+            // Mark the wrapper revealed before asking for media, otherwise the
+            // lazy loader still treats the tiles as covered and skips them.
+            wrapper.dataset.revealed = '1';
+            content.classList.remove('hidden');
+
             if (window.initVideoPlayers) {
                 window.initVideoPlayers(content);
             }
+
+            loadRevealedMedia(content);
 
             // Add red border to indicate NSFW content
             content.classList.add('border-2', 'border-red-500/20', 'rounded-lg', 'p-1');
@@ -137,8 +94,6 @@ document.addEventListener('DOMContentLoaded', () => {
         // Hide normal content and placeholder when revealing NSFW
         if (normalContent) normalContent.classList.add('hidden');
         if (placeholder) placeholder.classList.add('hidden');
-
-        wrapper.dataset.revealed = '1';
 
         // Re-render Lucide icons if they exist in the revealed content
         if (window.createLucideIcons) window.createLucideIcons(content);
@@ -216,16 +171,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (normalContent) normalContent.classList.remove('hidden');
             if (plainMsg) plainMsg.textContent = b.message;
             if (gallery) {
-                gallery.querySelectorAll('[data-media-src]').forEach(el => {
-                    const src = el.getAttribute('data-media-src');
-                    if (!src) return;
-
-                    window.clearMediaPending?.(el);
-
-                    const tag = el.tagName.toLowerCase();
-                    if (tag === 'img' && !el.getAttribute('src')) el.setAttribute('src', src);
-                    if (tag === 'source' && !el.getAttribute('src')) el.setAttribute('src', src);
-                });
+                // The edit just turned an NSFW bleep back into a normal one;
+                // hand the tiles to the lazy loader so only visible media loads.
+                window.loadNewMedia?.(gallery);
             }
         }
     };

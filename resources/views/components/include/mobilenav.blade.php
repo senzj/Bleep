@@ -19,7 +19,7 @@
     {{-- Bottom navigation bar: every primary section plus the full menu. --}}
     <nav
         id="mobile-nav-strip"
-        class="mobile-nav-strip lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-base-200 bg-base-100/95 shadow-[0_-10px_30px_-20px_rgba(0,0,0,0.6)] backdrop-blur"
+        class="mobile-nav-strip lg:hidden fixed z-40 rounded-2xl border border-base-200 bg-base-100/95 shadow-[0_18px_40px_-21px_rgba(0,0,0,0.85)] backdrop-blur"
         aria-label="Quick navigation"
     >
         <div class="mobile-nav-strip__track flex items-stretch gap-0.5 px-1 py-1">

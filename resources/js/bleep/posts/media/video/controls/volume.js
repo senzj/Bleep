@@ -28,7 +28,7 @@ export const volume = {
                     <span data-video-mute-icon class="inline-flex items-center justify-center"><i data-lucide="volume-2" class="h-4 w-4"></i></span>
                 </button>
                 <input type="range" data-video-volume min="0" max="100" value="100" step="1"
-                       class="range range-xs range-primary min-w-0 flex-1 cursor-pointer"
+                       class="bleep-video-volume-slider range range-xs range-primary min-w-0 flex-1 cursor-pointer"
                        aria-label="Video volume">
                 <span data-video-volume-label class="w-9 shrink-0 text-right font-mono text-[11px] tabular-nums">100%</span>
             </div>
@@ -77,7 +77,10 @@ export const volume = {
             );
             muteBtn?.setAttribute('aria-label', silent ? 'Unmute video' : 'Mute video');
 
-            if (slider) slider.value = String(pct);
+            if (slider) {
+                slider.value = String(pct);
+                slider.style.setProperty('--volume', `${pct}%`);
+            }
             if (label) label.textContent = `${pct}%`;
         };
 
@@ -127,7 +130,8 @@ export const volume = {
 
         ctx.actions.closeVolume = () => setOpen(false);
 
-        // Events
+        // A tap opens the slider on every device. A long press is not needed
+        // and made the control feel unresponsive on touch screens.
         toggleBtn?.addEventListener('click', () => {
             if (levelLocked) {
                 toggleMute();

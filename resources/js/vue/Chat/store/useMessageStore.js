@@ -50,6 +50,11 @@ const state = reactive({
     channelRefs: {},
     userChannelRef: null,
     replyToMessage: null,
+    personalTheme: null,
+    themePreview: null,
+    pinnedRevisionByConversation: {},
+    selectionMode: false,
+    selectedMessageIds: [],
 });
 
 const typingTimeouts = {};
@@ -86,6 +91,7 @@ const ensureConversationArrays = (conversationId) => {
             loading: false,
             hasMore: true,
             oldestMessageId: null,
+            error: null,
         };
     }
 };
@@ -460,6 +466,13 @@ const subscribeConversation = (conversationId) => {
         applyServerReactions(conversationId, event.message_id, event.reactions);
     });
 
+    privateChannel.listen('.message.pinned', (event) => {
+        if (!event?.message) return;
+        upsertMessage(conversationId, event.message);
+        state.pinnedRevisionByConversation[conversationId] =
+            (state.pinnedRevisionByConversation[conversationId] || 0) + 1;
+    });
+
     const presenceChannel = window.Echo.join(`conversation-online.${conversationId}`)
         .here((users) => {
             ensureConversationArrays(conversationId);
@@ -557,10 +570,16 @@ const fetchConversations = async ({ silent = false } = {}) => {
 
         const activeStillExists = state.conversations.some((conversation) => Number(conversation.id) === previousActiveId);
 
-        if (activeStillExists) {
-            await selectConversation(previousActiveId, { historyMode: 'none' });
-        } else if (state.conversations.length > 0) {
-            await selectConversation(state.conversations[0].id, { historyMode: 'none' });
+        // On a phone the list is a separate pane. Auto-selecting here would
+        // fetch the transcript (and clear its unread badge) while the member is
+        // still looking at the list, so only do it when the transcript is on
+        // screen (desktop, or an explicitly opened conversation).
+        if (transcriptIsVisible()) {
+            if (activeStillExists) {
+                await selectConversation(previousActiveId, { historyMode: 'none' });
+            } else if (state.conversations.length > 0) {
+                await selectConversation(state.conversations[0].id, { historyMode: 'none' });
+            }
         }
 
         // Persist to cache for instant load next time
@@ -609,6 +628,7 @@ const fetchMessages = async (conversationId, { beforeId = null, limit = 40, forc
     if (!force && !isPaginatingOlder && meta.loaded) return;
 
     meta.loading = true;
+    meta.error = null;
     if (!silent) {
         state.loadingMessages = !isPaginatingOlder && Number(state.activeConversationId) === Number(conversationId);
     }
@@ -639,6 +659,10 @@ const fetchMessages = async (conversationId, { beforeId = null, limit = 40, forc
 
         // Persist to cache for instant load next time
         setCachedMessages(conversationId, state.messagesByConversation[conversationId]);
+    } catch (error) {
+        // Keep the loader from spinning forever: the list renders a retry
+        // affordance when there is nothing cached to show.
+        meta.error = error?.response?.data?.message || 'Unable to load messages. Check your connection and try again.';
     } finally {
         meta.loading = false;
         state.loadingMessages = false;
@@ -740,7 +764,12 @@ const selectConversation = async (conversationId, { historyMode = 'push' } = {})
         await fetchMessages(targetId, { force: true });
     }
 
-    await markConversationRead(targetId);
+    // `historyMode: 'none'` is the background auto-select used by
+    // fetchConversations. It must not clear unread state; an explicit open
+    // (push/replace) is the member choosing to read the conversation.
+    if (historyMode !== 'none') {
+        await markConversationRead(targetId);
+    }
 };
 
 const sendMessage = async (payload) => {
@@ -852,6 +881,53 @@ const deleteMessage = async (messageId) => {
     return deleted;
 };
 
+const fetchPinnedMessages = async (conversationId, { term = '', type = 'all', from = '', to = '' } = {}) => {
+    const response = await window.axios.get(`/chat/conversations/${conversationId}/pinned`, {
+        params: { q: term, type, from, to },
+    });
+    return response.data?.data || [];
+};
+
+const toggleMessagePin = async (messageId, nextPinned) => {
+    const response = nextPinned
+        ? await window.axios.post(`/messages/${messageId}/pin`)
+        : await window.axios.delete(`/messages/${messageId}/pin`);
+    const updated = response.data?.data;
+    if (updated?.conversation_id) upsertMessage(Number(updated.conversation_id), updated);
+    return updated;
+};
+
+const forwardMessages = async ({ sourceConversationId, messageIds, conversationIds }) => {
+    const response = await window.axios.post('/messages/forward', {
+        source_conversation_id: sourceConversationId,
+        message_ids: messageIds,
+        conversation_ids: conversationIds,
+    });
+    (response.data?.data || []).forEach((message) => {
+        if (message?.conversation_id) upsertMessage(Number(message.conversation_id), message);
+    });
+    await fetchConversations({ silent: true });
+    clearMessageSelection();
+    return response.data?.data || [];
+};
+
+const startMessageSelection = () => {
+    state.selectionMode = true;
+    state.selectedMessageIds = [];
+};
+
+const toggleMessageSelection = (messageId) => {
+    const id = Number(messageId);
+    state.selectedMessageIds = state.selectedMessageIds.map(Number).includes(id)
+        ? state.selectedMessageIds.filter((selected) => Number(selected) !== id)
+        : [...state.selectedMessageIds, id];
+};
+
+const clearMessageSelection = () => {
+    state.selectionMode = false;
+    state.selectedMessageIds = [];
+};
+
 const toggleReaction = async (messageId, emoji) => {
     const found = findMessageById(messageId);
     const mine = found
@@ -876,13 +952,29 @@ const clearReplyTo = () => {
     state.replyToMessage = null;
 };
 
-const uploadMedia = async (file, mediaKind = 'media', onProgress = null) => {
+const uploadMedia = async (file, mediaKind = 'media', onProgress = null, options = {}) => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('media_kind', mediaKind);
 
+    if (Number.isFinite(options.duration) && options.duration > 0) {
+        formData.append('media_duration', String(Math.round(options.duration)));
+    }
+
+    if (options.metadata && typeof options.metadata === 'object') {
+        Object.entries(options.metadata).forEach(([field, value]) => {
+            if (value !== null && value !== undefined && String(value).trim() !== '') {
+                formData.append(`media_metadata[${field}]`, String(value));
+            }
+        });
+    }
+
     const response = await window.axios.post('/chat/media', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        // A phone on a LAN can share the server with a video stream; give the
+        // upload room instead of failing at the axios default.
+        timeout: 300000,
+        signal: options.signal,
         onUploadProgress: (event) => {
             if (onProgress && event.total) {
                 onProgress(Math.round((event.loaded * 100) / event.total));
@@ -891,6 +983,20 @@ const uploadMedia = async (file, mediaKind = 'media', onProgress = null) => {
     });
 
     return response.data.data;
+};
+
+const deleteUpload = async (mediaPath) => {
+    if (!mediaPath) return false;
+
+    try {
+        const response = await window.axios.delete('/chat/media', {
+            data: { media_path: mediaPath },
+        });
+
+        return Boolean(response.data?.deleted);
+    } catch {
+        return false;
+    }
 };
 
 const sendVoiceMessage = async (blob, durationSeconds = 0, onProgress = null) => {
@@ -1030,11 +1136,43 @@ const joinGroupByToken = async (token) => {
     return response.data;
 };
 
-const searchConversation = async (conversationId, term) => {
+const searchConversation = async (conversationId, { term = '', type = 'all', from = '', to = '' } = {}) => {
     const response = await window.axios.get(`/chat/conversations/${conversationId}/search`, {
-        params: { q: term },
+        params: { q: term, type, from, to },
     });
     return response.data?.data || [];
+};
+
+/**
+ * Make a search hit reachable when it sits outside the loaded transcript
+ * window. Fetches the page that ends at the target, merges it into the cache
+ * and leaves the existing scroll position to the list's jump handler.
+ */
+const fetchMessageContext = async (conversationId, messageId) => {
+    const targetConversationId = Number(conversationId || 0);
+    const targetMessageId = Number(messageId || 0);
+    if (!targetConversationId || !targetMessageId) return;
+
+    ensureConversationArrays(targetConversationId);
+
+    const existing = state.messagesByConversation[targetConversationId] || [];
+    if (existing.some((message) => Number(message.id) === targetMessageId)) return;
+
+    const response = await window.axios.get(`/chat/conversations/${targetConversationId}/messages`, {
+        params: { limit: 40, before_id: Number(messageId) + 1 },
+    });
+
+    const incoming = response.data?.data || [];
+    const meta = state.messageMetaByConversation[targetConversationId];
+
+    state.messagesByConversation[targetConversationId] = mergeMessageLists(incoming, existing);
+
+    const list = state.messagesByConversation[targetConversationId] || [];
+    meta.oldestMessageId = list[0]?.id || null;
+    // A full window almost certainly has older pages behind it; keep the
+    // "load older" affordance available either way.
+    meta.hasMore = incoming.length >= 40;
+    meta.loaded = true;
 };
 
 const fetchSharedContent = async (conversationId, type = 'media') => {
@@ -1042,6 +1180,132 @@ const fetchSharedContent = async (conversationId, type = 'media') => {
         params: { type },
     });
     return response.data?.data || [];
+};
+
+// ── Chat themes ──
+const conversationById = (conversationId) =>
+    state.conversations.find((conversation) => Number(conversation.id) === Number(conversationId)) || null;
+
+const loadPersonalTheme = async () => {
+    const response = await window.axios.get('/chat/theme');
+    state.personalTheme = response.data?.data || null;
+    return state.personalTheme;
+};
+
+const setPersonalTheme = (theme) => {
+    state.personalTheme = theme || null;
+};
+
+const setThemePreview = (theme) => {
+    state.themePreview = theme || null;
+};
+
+const clearThemePreview = () => {
+    state.themePreview = null;
+};
+
+const savePersonalTheme = async (theme, conversationId = null) => {
+    const response = await window.axios.post('/chat/theme', {
+        theme,
+        conversation_id: conversationId || undefined,
+    });
+
+    state.personalTheme = response.data?.data || theme;
+    state.themePreview = null;
+
+    if (response.data?.message) {
+        upsertMessage(response.data.message.conversation_id, response.data.message);
+    }
+
+    return response.data;
+};
+
+const applySharedTheme = async (conversationId, theme) => {
+    const response = await window.axios.post(`/chat/conversations/${conversationId}/theme`, { theme });
+    const conversation = conversationById(conversationId);
+
+    if (conversation) {
+        conversation.shared_theme = response.data?.data || theme;
+        conversation.shared_theme_set_by = { id: state.currentUserId, username: state.currentUsername };
+        conversation.shared_theme_set_at = new Date().toISOString();
+        conversation.theme_opt_out = false;
+    }
+
+    state.themePreview = null;
+
+    if (response.data?.message) {
+        upsertMessage(response.data.message.conversation_id, response.data.message);
+    }
+
+    return response.data;
+};
+
+const optOutOfSharedTheme = async (conversationId, optOut) => {
+    const response = await window.axios.post(`/chat/conversations/${conversationId}/theme/opt-out`, {
+        opt_out: optOut,
+    });
+
+    const conversation = conversationById(conversationId);
+    if (conversation) {
+        conversation.theme_opt_out = Boolean(response.data?.data?.theme_opt_out ?? optOut);
+    }
+
+    return response.data;
+};
+
+const fetchMemberTheme = async (conversationId, userId) => {
+    const response = await window.axios.get(`/chat/conversations/${conversationId}/members/${userId}/theme`);
+    return response.data?.data || null;
+};
+
+const shareTheme = async (conversationId) => {
+    const response = await window.axios.post(`/chat/conversations/${conversationId}/theme/share`);
+
+    if (response.data?.message) {
+        upsertMessage(response.data.message.conversation_id, response.data.message);
+    }
+
+    return response.data;
+};
+
+const uploadThemeBackground = async (file) => {
+    const formData = new FormData();
+    formData.append('image', file);
+
+    const response = await window.axios.post('/chat/theme/background', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+    });
+
+    return response.data;
+};
+
+const uploadConversationAvatar = async (conversationId, file) => {
+    const formData = new FormData();
+    formData.append('image', file);
+
+    const response = await window.axios.post(`/chat/conversations/${conversationId}/avatar`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+    });
+
+    const conversation = conversationById(conversationId);
+    if (conversation) {
+        conversation.avatar_url = response.data?.data?.avatar_url || conversation.avatar_url;
+    }
+
+    if (response.data?.message) {
+        upsertMessage(response.data.message.conversation_id, response.data.message);
+    }
+
+    return response.data;
+};
+
+const markVoiceHeard = async (messageId) => {
+    await window.axios.post(`/messages/${messageId}/heard`);
+
+    Object.values(state.messagesByConversation).forEach((messages) => {
+        const message = messages.find((item) => Number(item.id) === Number(messageId));
+        if (message) message.voice_heard = true;
+    });
 };
 
 const sendTyping = () => {
@@ -1064,6 +1328,17 @@ const init = async ({ currentUserId, currentUsername, sendSound, receiveSound })
     state.currentUserId = Number(currentUserId);
     state.currentUsername = currentUsername || 'You';
     state.initialized = true;
+
+    // The server renders the saved theme into the chat root so the first paint
+    // already has it; the API call below only refreshes it.
+    const bootTheme = document.getElementById('chat-app')?.dataset?.chatTheme;
+    if (bootTheme) {
+        try {
+            state.personalTheme = JSON.parse(bootTheme);
+        } catch {
+            state.personalTheme = null;
+        }
+    }
 
     window.addEventListener('online', handleReactionOnline);
     window.addEventListener('focus', handleReactionOnline);
@@ -1150,6 +1425,7 @@ const init = async ({ currentUserId, currentUsername, sendSound, receiveSound })
     await Promise.all([
         fetchConversations({ silent: cachedConversations?.length > 0 }).catch(() => {}),
         fetchUserDirectory().catch(() => {}),
+        loadPersonalTheme().catch(() => {}),
     ]);
 
     // Replay reactions queued while offline, then reconcile those conversations.
@@ -1188,11 +1464,13 @@ export const useMessageStore = () => {
         fetchConversations,
         fetchUserDirectory,
         selectConversation,
+        fetchMessages,
         fetchOlderMessages,
         sendMessage,
         editMessage,
         deleteMessage,
         uploadMedia,
+        deleteUpload,
         sendVoiceMessage,
         createDirectConversation,
         createGroupConversation,
@@ -1205,11 +1483,30 @@ export const useMessageStore = () => {
         declineGroupInvite,
         joinGroupByToken,
         searchConversation,
+        fetchMessageContext,
         fetchSharedContent,
+        loadPersonalTheme,
+        setPersonalTheme,
+        setThemePreview,
+        clearThemePreview,
+        savePersonalTheme,
+        applySharedTheme,
+        optOutOfSharedTheme,
+        fetchMemberTheme,
+        shareTheme,
+        uploadThemeBackground,
+        uploadConversationAvatar,
+        markVoiceHeard,
         sendTyping,
         markConversationRead,
         toggleReaction,
         setReplyTo,
         clearReplyTo,
+        fetchPinnedMessages,
+        toggleMessagePin,
+        forwardMessages,
+        startMessageSelection,
+        toggleMessageSelection,
+        clearMessageSelection,
     };
 };

@@ -5,8 +5,12 @@
  * honest (Realtime first, a slow poll as the fallback) and plays the receive
  * sound. It never renders a dropdown or toast.
  */
+import { showToast } from '../ui/toast';
+
 const CONFIG_SELECTOR = '[data-notifications-config]';
 const LINK_SELECTOR = '[data-notifications-link]';
+
+const TOASTED_TYPES = new Set(['chat.mentioned', 'comment.mentioned']);
 
 let currentUnread = 0;
 let soundUrl = null;
@@ -102,6 +106,25 @@ export function initNotificationBadges() {
                     }
 
                     playSound();
+
+                    // Mentions reach the user as a toast only while the tab is
+                    // in front of them; the inbox row is always written.
+                    if (
+                        TOASTED_TYPES.has(notification.type)
+                        && document.visibilityState === 'visible'
+                    ) {
+                        const message = [notification.title, notification.body]
+                            .filter(Boolean)
+                            .join(' — ');
+                        const toast = showToast(message, 'info');
+
+                        if (toast && notification.url) {
+                            toast.classList.add('cursor-pointer');
+                            toast.addEventListener('click', () => {
+                                window.location.href = notification.url;
+                            });
+                        }
+                    }
 
                     document.dispatchEvent(new CustomEvent('notifications:received', {
                         detail: { notification },

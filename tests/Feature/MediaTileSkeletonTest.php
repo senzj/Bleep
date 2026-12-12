@@ -33,7 +33,7 @@ it('renders a skeleton placeholder for media that has not loaded yet', function 
         ->assertSee('data-src=', false);
 });
 
-it('fills every tile of a four-media grid with a full-size skeleton', function () {
+it('fills every card of a four-image stack with a full-size skeleton', function () {
     $user = User::factory()->create(['profile_picture' => null]);
 
     $bleep = Bleep::factory()->create([
@@ -59,10 +59,9 @@ it('fills every tile of a four-media grid with a full-size skeleton', function (
         ->getContent();
 
     expect(substr_count($html, 'media-skeleton skeleton'))->toBeGreaterThanOrEqual(4)
-        ->and(substr_count($html, 'relative h-full min-h-0 overflow-hidden'))
+        ->and(substr_count($html, 'media-pending bg-base-200'))
         ->toBe(substr_count($html, 'media-skeleton skeleton'))
-        ->and(substr_count($html, 'media-pending bg-base-200 h-full w-full'))
-        ->toBe(substr_count($html, 'media-skeleton skeleton'));
+        ->and(substr_count($html, 'media-stack__card '))->toBe(3);
 });
 
 it('renders a skeleton placeholder for a pending video', function () {

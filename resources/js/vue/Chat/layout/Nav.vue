@@ -4,6 +4,7 @@ import SearchBar from '../components/sidebar/SearchBar.vue';
 import { useMessageStore } from '../store/useMessageStore';
 import { useChatPreferences } from '../composables/useChatPreferences';
 import LucideIcons from '../../LucideIcons.vue';
+import { sentMediaSummary } from '../../../media/media-summary';
 
 const store = useMessageStore();
 const { displayName } = useChatPreferences();
@@ -189,36 +190,6 @@ const formatConversationTime = (isoString) => {
 	return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
 };
 
-const mediaSummary = (last) => {
-	const items = Array.isArray(last.media_items) && last.media_items.length
-		? last.media_items
-		: (last.media_path || last.media_url ? [{ media_kind: last.media_kind, media_type: last.media_type }] : []);
-
-	if (!items.length) return null;
-
-	const kinds = items.map((item) => {
-		const type = item.media_type || '';
-		const kind = item.media_kind || '';
-		if (kind === 'voice' || type.startsWith('audio/webm')) return 'voice';
-		if (type.startsWith('image/')) return 'image';
-		if (type.startsWith('video/')) return 'video';
-		if (kind === 'audio' || type.startsWith('audio/')) return 'audio';
-		return 'file';
-	});
-
-	const count = kinds.length;
-	const label = (kind) => {
-		const plural = count > 1 ? 's' : '';
-		if (kind === 'voice') return `Voice message${plural}`;
-		if (kind === 'image') return `Photo${plural}`;
-		if (kind === 'video') return `Video${plural}`;
-		if (kind === 'audio') return `Audio file${plural}`;
-		return `File${plural}`;
-	};
-
-	return count > 1 ? `${count} attachments` : label(kinds[0]);
-};
-
 // Mirrors the label a person would read in a notification, not the raw body.
 const conversationTitle = (conversation) => {
 	if (!conversation) return 'Conversation';
@@ -241,10 +212,6 @@ const conversationPreview = (conversation) => {
 
 	if (last.shared_bleep) {
 		text = 'Sent a bleep post';
-	} else if (last.media_kind === 'voice') {
-		text = 'Voice message';
-	} else if (last.media_kind === 'audio') {
-		text = 'Audio file';
 	} else if (last.body) {
 		const username = store.state.currentUsername;
 		const mentionsMe = !mine && username
@@ -252,7 +219,7 @@ const conversationPreview = (conversation) => {
 
 		text = mentionsMe ? 'Mentioned you' : last.body;
 	} else {
-		text = mediaSummary(last) || 'Media';
+		text = sentMediaSummary(last) || 'Media';
 	}
 
 	if (mine) return text;
@@ -300,14 +267,14 @@ const openOnlinePerson = (person) => {
 						aria-label="Back to bleeps"
 						title="Back to bleeps"
 					>
-						<i data-lucide="arrow-left" class="lucide lucide-sm"></i>
+						<LucideIcons name="arrow-left" :size="18" />
 					</a>
 					<h2 class="truncate text-lg font-semibold">Chats</h2>
 				</div>
 
 				<!-- Create Group Button -->
 				<button class="btn btn-primary btn-sm gap-1.5 rounded-lg" @click="emit('create-group')">
-					<i data-lucide="users-round" class="h-4 w-4"></i>
+					<LucideIcons name="users-round" class="h-4 w-4" />
 					<span class="hidden sm:inline">New group</span>
 				</button>
 			</div>
@@ -424,7 +391,7 @@ const openOnlinePerson = (person) => {
 								<!-- 0 photos fallback: icon -->
 								<template v-else>
 									<div class="text-base-content/60 flex h-full w-full items-center justify-center">
-										<i data-lucide="users" class="lucide h-5 w-5"></i>
+										<LucideIcons name="users" class="h-5 w-5" />
 									</div>
 								</template>
 							</div>

@@ -15,6 +15,7 @@ const initialView = document.body.dataset.chatView === 'chat' ? 'chat' : 'nav';
 const mobileView = ref(initialView);
 const showCreateGroup = ref(false);
 const settingsOpen = ref(false);
+const settingsInitialTab = ref('settings');
 
 watch(mobileView, (view) => {
     // Blade keeps the menu FAB out of a conversation; the list keeps it.
@@ -96,9 +97,16 @@ const handleUrlNavigation = async (isPopState = false) => {
     const pathMatch = path.match(/\/chat\/(\d+)$/);
     if (pathMatch && pathMatch[1]) {
         const conversationId = Number(pathMatch[1]);
+        const messageId = Number(searchParams.get('message') || 0);
         // The URL already points here, so replace the entry instead of pushing a copy.
         await store.selectConversation(conversationId, { historyMode: 'replace' });
         mobileView.value = 'chat';
+
+        if (messageId) {
+            await nextTick();
+            requestMessageJump(messageId, conversationId);
+        }
+
         return;
     }
 
@@ -108,13 +116,20 @@ const handleUrlNavigation = async (isPopState = false) => {
         try {
             const conversationId = await store.createDirectConversation(Number(userId));
             mobileView.value = 'chat';
+            const messageId = Number(searchParams.get('message') || 0);
+
             // Drop the one-off query parameter but keep the conversation URL.
             if (conversationId) {
                 window.history.replaceState(
                     { conversationId: Number(conversationId) },
                     '',
-                    `/chat/${conversationId}`
+                    `/chat/${conversationId}${messageId ? `?message=${messageId}` : ''}`
                 );
+
+                if (messageId) {
+                    await nextTick();
+                    requestMessageJump(messageId, conversationId);
+                }
             } else {
                 window.history.replaceState({}, '', '/chat');
             }
@@ -148,7 +163,6 @@ const handleUrlNavigation = async (isPopState = false) => {
 
 <template>
     <div
-        v-lucide
         class="bg-base-100 rounded-lg grid h-full min-h-0 w-full min-w-0 grid-rows-1"
         :class="gridClass"
     >
@@ -162,7 +176,7 @@ const handleUrlNavigation = async (isPopState = false) => {
             class="min-h-0"
             :class="mobileView === 'chat' ? 'flex' : 'hidden md:flex'"
             @go-back="goBackToNav"
-            @open-settings="settingsOpen = true"
+            @open-settings="(payload) => { settingsInitialTab = payload?.tab || 'settings'; settingsOpen = true; }"
         />
 
         <div
@@ -176,7 +190,7 @@ const handleUrlNavigation = async (isPopState = false) => {
             v-if="settingsOpen && activeConversation"
             class="chat-settings-panel fixed inset-y-0 right-0 z-50 w-[92vw] max-w-sm shadow-2xl lg:static lg:z-auto lg:w-auto lg:max-w-none lg:shadow-none"
         >
-            <ChatSettings :conversation="activeConversation" @close="settingsOpen = false" @jump-to-message="onJumpToMessage" />
+            <ChatSettings :conversation="activeConversation" :initial-tab="settingsInitialTab" @close="settingsOpen = false" @jump-to-message="onJumpToMessage" />
         </div>
 
         <CreateGroupChat

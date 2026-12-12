@@ -2,14 +2,13 @@
 
 namespace App\Models;
 
-use App\Models\User;
-use App\Models\Commentslikes;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use App\Traits\HasAnonymousName;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Comments extends Model
 {
@@ -72,6 +71,12 @@ class Comments extends Model
         return $this->hasMany(Commentslikes::class, 'comments_id');
     }
 
+    /** People named with `@username` in the comment body. */
+    public function mentions(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'comment_mentions', 'comment_id', 'user_id')->withTimestamps();
+    }
+
     // reports
     public function reports()
     {
@@ -91,7 +96,7 @@ class Comments extends Model
 
     public function isLikedBy(User $user): bool
     {
-        if (!$user) {
+        if (! $user) {
             return false;
         }
 

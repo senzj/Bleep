@@ -34,3 +34,32 @@ it('renders the like control contract used by the optimistic icon', function () 
         ->assertSee('like-btn text-red-600', false)
         ->assertSee('aria-pressed="true"', false);
 });
+
+it('shows unlike with a broken heart while hovering a liked post', function () {
+    $viewer = User::factory()->create(['profile_picture' => null]);
+    $bleep = Bleep::factory()->create(['is_anonymous' => false]);
+
+    // Both icons are rendered up front; CSS decides which one is visible so the
+    // swap never depends on re-running Lucide inside the Vue app.
+    $this->actingAs($viewer)
+        ->get(route('post', ['id' => $bleep->id]))
+        ->assertOk()
+        ->assertSee('heart-icon', false)
+        ->assertSee('heart-icon-broken', false)
+        ->assertSee('data-lucide="heart-crack"', false);
+
+    $css = file_get_contents(resource_path('css/bleep/feed.css'));
+    expect($css)
+        ->toContain('.heart-icon-broken')
+        ->toContain('.like-btn.text-red-600:hover .heart-icon')
+        ->toContain('display: none')
+        ->toContain('display: inline-block');
+
+    $source = file_get_contents(resource_path('js/bleep/posts/like.js'));
+    expect($source)
+        ->toContain('syncLikeHover')
+        ->toContain("'Unlike'")
+        ->toContain('pointerover')
+        ->toContain('pointerout')
+        ->not->toContain("setAttribute('data-lucide'");
+});

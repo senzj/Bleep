@@ -332,6 +332,43 @@ it('defaults the mobile navigation to the floating button', function () {
     expect($user->getNavMobileMode())->toBe('fab');
 });
 
+it('defaults the video skip and hold preferences', function () {
+    $user = User::factory()->create();
+
+    expect($user->getPreferences()->video_skip_seconds)->toBe(10)
+        ->and($user->getPreferences()->video_hold_speed)->toBe(2);
+});
+
+it('updates the video skip and hold preferences from the api', function (string $key, int $value) {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->postJson('/api/preferences/update', [
+            'key' => $key,
+            'value' => $value,
+        ])
+        ->assertOk()
+        ->assertJson(['success' => true, 'value' => $value]);
+})->with([
+    'skip 30' => ['video_skip_seconds', 30],
+    'hold 3x' => ['video_hold_speed', 3],
+]);
+
+it('exposes the video gesture preferences on the page body', function () {
+    $user = User::factory()->create();
+    $user->preferences()->create([
+        ...UserPreferences::defaults(),
+        'video_skip_seconds' => 15,
+        'video_hold_speed' => 3,
+    ]);
+
+    $this->actingAs($user->fresh())
+        ->get('/')
+        ->assertOk()
+        ->assertSee('data-video-skip-seconds="15"', false)
+        ->assertSee('data-video-hold-speed="3"', false);
+});
+
 function commentsFor(Bleep $bleep, User $user, bool $anonymous, string $message): void
 {
     Comments::factory()->create([

@@ -7,6 +7,13 @@ use App\Models\User;
  * NSFW content is available to everyone. Visitors get the same post surface as
  * members, with the normal NSFW cover instead of a blocking age check.
  */
+it('starts guests with NSFW media hidden and covered', function () {
+    $this->get('/')
+        ->assertOk()
+        ->assertSee('data-show-nsfw="0"', false)
+        ->assertSee('data-blur-nsfw="1"', false);
+});
+
 it('shows NSFW posts to guests without an age gate', function () {
     $bleep = Bleep::factory()->nsfw()->create([
         'is_anonymous' => false,
@@ -27,7 +34,10 @@ it('shows NSFW cards in the guest feed', function () {
 
     $this->get('/')
         ->assertOk()
-        ->assertSee('data-bleep-card="'.$bleep->id.'"', false);
+        ->assertSee('data-bleep-card="'.$bleep->id.'"', false)
+        ->assertSee('nsfw-placeholder', false)
+        ->assertSee('This Bleep is marked as', false)
+        ->assertSee('nsfw-reveal-btn', false);
 });
 
 it('shows NSFW cards to members who opted in', function () {

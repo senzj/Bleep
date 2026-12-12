@@ -3,7 +3,11 @@
 export const videoSrc = (video) => {
     const source = video.querySelector('source');
 
-    return video.currentSrc || source?.src || source?.dataset?.src || '';
+    return video.getAttribute('src')
+        || video.currentSrc
+        || source?.src
+        || source?.dataset?.src
+        || '';
 };
 
 /** Load a deferred <source data-src> if needed. Returns true if it loaded one. */

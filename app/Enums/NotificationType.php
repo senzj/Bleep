@@ -12,6 +12,8 @@ enum NotificationType: string
     case BleepReposted = 'bleep.reposted';
     case BleepShared = 'bleep.shared';
     case RepostLiked = 'repost.liked';
+    case ChatMentioned = 'chat.mentioned';
+    case CommentMentioned = 'comment.mentioned';
 
     // Following
     case UserFollowed = 'user.followed';
@@ -72,7 +74,9 @@ enum NotificationType: string
             self::RepostLiked => NotificationCategory::Social,
 
             self::BleepCommented,
-            self::CommentReplied => NotificationCategory::Content,
+            self::CommentReplied,
+            self::ChatMentioned,
+            self::CommentMentioned => NotificationCategory::Content,
 
             self::UserFollowed,
             self::UserUnfollowed,
@@ -115,6 +119,8 @@ enum NotificationType: string
             self::BleepLiked => 'notify_likes',
             self::BleepCommented => 'notify_comments',
             self::CommentReplied => 'notify_replies',
+            self::ChatMentioned,
+            self::CommentMentioned => 'notify_mentions',
             self::CommentLiked => 'notify_comment_likes',
             self::BleepReposted => 'notify_reposts',
             self::BleepShared => 'notify_shares',
@@ -154,6 +160,7 @@ enum NotificationType: string
         return match ($this) {
             self::BleepLiked, self::CommentLiked => 'heart',
             self::BleepCommented, self::CommentReplied => 'message-circle',
+            self::ChatMentioned, self::CommentMentioned => 'at-sign',
             self::BleepReposted, self::RepostLiked => 'repeat',
             self::BleepShared => 'forward',
             self::UserFollowed, self::FollowRequested, self::FollowAccepted => 'user-plus',

@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers\Chat;
 
-use App\Events\Chat\ConversationUpdated;
-use App\Events\Chat\MessageDelivered;
-use App\Events\Chat\MessageSent;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Chat\UploadConversationAvatarRequest;
 use App\Models\Conversation;
 use App\Models\ConversationInvite;
 use App\Models\User;
 use App\Services\Broadcasting\BroadcastGateway;
 use App\Services\Chat\ChatMessageFormatter;
+use App\Services\Chat\ChatSystemMessenger;
+use App\Services\Chat\MessageFilter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -60,7 +60,7 @@ class GroupController extends Controller
 
         $user = User::findOrFail($validated['user_id']);
 
-        if ($conversation->participants()->where('users.id', $user->id)->exists()) {
+        if ($conversation->activeParticipants()->where('users.id', $user->id)->exists()) {
             return response()->json(['message' => 'That person is already in the group.'], 422);
         }
 
@@ -142,7 +142,9 @@ class GroupController extends Controller
         $conversation = Conversation::where('invite_token', $token)->firstOrFail();
         $user = $request->user();
 
-        if ($conversation->participants()->where('users.id', $user->id)->exists()) {
+        abort_unless($conversation->is_group, 404);
+
+        if ($conversation->activeParticipants()->where('users.id', $user->id)->exists()) {
             return response()->json([
                 'status' => 'joined',
                 'conversation_id' => $conversation->id,
@@ -218,16 +220,18 @@ class GroupController extends Controller
     {
         $this->requireParticipant($request, $conversation);
 
-        $term = trim((string) $request->query('q', ''));
-
-        if ($term === '') {
+        if (! MessageFilter::hasCriteria($request)) {
             return response()->json(['data' => []]);
         }
 
-        $messages = $conversation->messages()
-            ->with(ChatMessageFormatter::relations())
-            ->whereNull('deleted_at')
-            ->where('body', 'like', '%'.str_replace(['%', '_'], ['\\%', '\\_'], $term).'%')
+        $query = MessageFilter::apply(
+            $conversation->messages()->getQuery()
+                ->with(ChatMessageFormatter::relations())
+                ->whereNull('deleted_at'),
+            $request,
+        );
+
+        $messages = $query
             ->orderByDesc('id')
             ->limit(50)
             ->get();
@@ -253,6 +257,12 @@ class GroupController extends Controller
             ->limit(100);
 
         match ($type) {
+            'images' => $query->whereHas('mediaItems', function ($media) {
+                $media->where('media_type', 'like', 'image/%');
+            }),
+            'videos' => $query->whereHas('mediaItems', function ($media) {
+                $media->where('media_type', 'like', 'video/%');
+            }),
             'files' => $query->whereHas('mediaItems', function ($media) {
                 $media->where('media_type', 'not like', 'image/%')
                     ->where('media_type', 'not like', 'video/%')
@@ -275,9 +285,42 @@ class GroupController extends Controller
         ]);
     }
 
+    /**
+     * Any participant can change the conversation photo for everyone.
+     */
+    public function updateAvatar(UploadConversationAvatarRequest $request, Conversation $conversation): JsonResponse
+    {
+        $this->requireParticipant($request, $conversation);
+
+        $path = $request->file('image')->store('conversation-avatars/'.$conversation->id, 'public');
+
+        $conversation->update(['avatar_path' => $path]);
+
+        $notice = app(ChatSystemMessenger::class)->post(
+            $conversation,
+            $request->user(),
+            'conversation.avatar',
+            $this->nameOf($request->user()).' changed the chat photo',
+        );
+
+        return response()->json([
+            'data' => ['avatar_url' => asset('storage/'.ltrim($path, '/'))],
+            'message' => $notice,
+        ]);
+    }
+
     private function attachMember(Conversation $conversation, User $user): void
     {
-        if ($conversation->participants()->where('users.id', $user->id)->exists()) {
+        $participant = $conversation->participants()->where('users.id', $user->id)->first();
+
+        if ($participant) {
+            if ($participant->pivot->left_at !== null) {
+                $conversation->participants()->updateExistingPivot($user->id, [
+                    'left_at' => null,
+                    'joined_at' => now(),
+                ]);
+            }
+
             return;
         }
 
@@ -289,10 +332,7 @@ class GroupController extends Controller
 
     private function requireParticipant(Request $request, Conversation $conversation): void
     {
-        abort_unless(
-            $conversation->participants()->where('users.id', $request->user()->id)->exists(),
-            403,
-        );
+        abort_unless($conversation->hasAccessFor($request->user()), 403);
     }
 
     private function requireGroupAdmin(Request $request, Conversation $conversation): void
@@ -319,25 +359,7 @@ class GroupController extends Controller
      */
     private function postSystemNotice(Conversation $conversation, User $actor, string $body): void
     {
-        $message = $conversation->messages()->create([
-            'sender_id' => $actor->id,
-            'body' => $body,
-        ]);
-
-        $conversation->update(['last_message_at' => now()]);
-
-        $formatted = $message->fresh(ChatMessageFormatter::relations());
-        $payload = ChatMessageFormatter::format($formatted, $actor->id);
-
-        $this->broadcasts->dispatch(new MessageSent($conversation->id, $payload), toOthers: true);
-
-        foreach ($conversation->participants()->where('users.id', '!=', $actor->id)->pluck('users.id') as $recipientId) {
-            $this->broadcasts->dispatch(new MessageDelivered((int) $recipientId, $conversation->id, $payload));
-        }
-
-        foreach ($conversation->participants()->pluck('users.id') as $participantId) {
-            $this->broadcasts->dispatch(new ConversationUpdated((int) $participantId, $conversation->id));
-        }
+        app(ChatSystemMessenger::class)->post($conversation, $actor, 'group.notice', $body);
     }
 
     /**
@@ -354,6 +376,13 @@ class GroupController extends Controller
             'id' => $conversation->id,
             'name' => $conversation->name,
             'is_group' => (bool) $conversation->is_group,
+            'avatar_url' => $conversation->avatar_path
+                ? asset('storage/'.ltrim($conversation->avatar_path, '/'))
+                : null,
+            'shared_theme' => $conversation->shared_theme,
+            'shared_theme_set_by' => $conversation->sharedThemeSetter?->only(['id', 'username', 'dname']),
+            'shared_theme_set_at' => optional($conversation->shared_theme_set_at)?->toIso8601String(),
+            'theme_opt_out' => (bool) ($viewerPivot?->theme_opt_out ?? false),
             'invite_only' => (bool) $conversation->invite_only,
             'role' => $viewerPivot?->role,
             'is_admin' => (bool) $isAdmin,

@@ -10,19 +10,13 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
 });
 
 Broadcast::channel('conversation.{conversationId}', function ($user, $conversationId) {
-    return Conversation::query()
-        ->whereKey($conversationId)
-        ->whereHas('participants', fn ($query) => $query->where('users.id', $user->id))
-        ->exists();
+    return Conversation::find($conversationId)?->hasAccessFor($user) ?? false;
 });
 
 Broadcast::channel('conversation-online.{conversationId}', function ($user, $conversationId) {
-    $isParticipant = Conversation::query()
-        ->whereKey($conversationId)
-        ->whereHas('participants', fn ($query) => $query->where('users.id', $user->id))
-        ->exists();
+    $conversation = Conversation::find($conversationId);
 
-    if (! $isParticipant) {
+    if (! $conversation?->hasAccessFor($user)) {
         return false;
     }
 

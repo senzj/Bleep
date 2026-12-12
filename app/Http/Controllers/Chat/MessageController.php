@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Chat;
 
+use App\Enums\NotificationType;
 use App\Events\Chat\ConversationUpdated;
 use App\Events\Chat\MessageDeleted;
 use App\Events\Chat\MessageDelivered;
@@ -19,14 +20,20 @@ use App\Models\User;
 use App\Services\Broadcasting\BroadcastGateway;
 use App\Services\Chat\ChatMessageFormatter;
 use App\Services\ContentWindowService;
+use App\Services\Mentions\MentionService;
+use App\Services\Notifications\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class MessageController extends Controller
 {
-    public function __construct(private BroadcastGateway $broadcasts) {}
+    public function __construct(
+        private BroadcastGateway $broadcasts,
+        private NotificationService $notifications,
+    ) {}
 
     public function store(Request $request): JsonResponse
     {
@@ -42,6 +49,15 @@ class MessageController extends Controller
             'media_items.*.media_type' => ['nullable', 'string', 'max:255'],
             'media_items.*.media_kind' => ['nullable', 'in:none,media,audio,voice'],
             'media_items.*.media_duration' => ['nullable', 'integer', 'min:0', 'max:3600'],
+            'media_items.*.media_metadata' => ['nullable', 'array'],
+            'media_items.*.media_metadata.title' => ['nullable', 'string', 'max:255'],
+            'media_items.*.media_metadata.artist' => ['nullable', 'string', 'max:255'],
+            'media_items.*.media_metadata.album' => ['nullable', 'string', 'max:255'],
+            'media_items.*.media_metadata.album_artist' => ['nullable', 'string', 'max:255'],
+            'media_items.*.media_metadata.year' => ['nullable', 'string', 'max:255'],
+            'media_items.*.media_metadata.genre' => ['nullable', 'string', 'max:255'],
+            'media_items.*.media_metadata.track' => ['nullable', 'string', 'max:255'],
+            'media_items.*.content_hash' => ['nullable', 'string', 'max:64'],
             'reply_to_id' => ['nullable', 'integer', 'exists:messages,id'],
             'shared_bleep_id' => ['nullable', 'integer', 'exists:bleeps,id'],
             'client_uuid' => ['nullable', 'string', 'max:64'],
@@ -68,11 +84,8 @@ class MessageController extends Controller
         $user = $request->user();
         $conversation = Conversation::findOrFail($validated['conversation_id']);
 
-        abort_unless($conversation->participants()->where('users.id', $user->id)->exists(), 403);
+        abort_unless($conversation->hasAccessFor($user), 403, 'You are not a member of this conversation.');
         $this->assertDirectConversationAllowed($conversation, $user);
-
-        $participant = $conversation->participants()->where('users.id', $user->id)->first();
-        abort_if($participant?->pivot?->left_at !== null, 403, 'You have left this group chat.');
 
         if (! empty($validated['reply_to_id'])) {
             $replyTarget = Message::withTrashed()->find($validated['reply_to_id']);
@@ -160,6 +173,8 @@ class MessageController extends Controller
                             'media_type' => $item['media_type'] ?? null,
                             'media_kind' => $item['media_kind'] ?? 'media',
                             'media_duration' => $item['media_duration'] ?? null,
+                            'media_metadata' => $this->mediaMetadataJson($item['media_metadata'] ?? null),
+                            'content_hash' => $item['content_hash'] ?? null,
                             'created_at' => $now,
                             'updated_at' => $now,
                         ];
@@ -171,7 +186,9 @@ class MessageController extends Controller
                 'last_message_at' => $message->created_at,
             ]);
 
-            $participantIds = $conversation->participants()->pluck('users.id');
+            $participantIds = collect($conversation->activeParticipantIds(
+                $conversation->participants()->get(),
+            ));
             $now = now();
 
             $rows = $participantIds->map(function ($participantId) use ($message, $user, $now) {
@@ -193,19 +210,38 @@ class MessageController extends Controller
                 'last_read_at' => $now,
             ]);
 
+            MentionService::syncMessage($message);
+
             return $message->fresh(ChatMessageFormatter::relations());
         });
 
         $payload = ChatMessageFormatter::format($message, $user->id);
         $this->broadcasts->dispatch(new MessageSent($conversation->id, $payload), toOthers: true);
 
-        $recipientIds = $conversation->participants()
-            ->where('users.id', '!=', $user->id)
-            ->pluck('users.id');
+        $recipientIds = collect($conversation->activeParticipantIds(
+            $conversation->participants()->get(),
+        ))->reject(fn ($id) => (int) $id === (int) $user->id);
 
         foreach ($recipientIds as $recipientId) {
             $this->broadcasts->dispatch(new MessageDelivered((int) $recipientId, $conversation->id, $payload));
             $this->broadcasts->dispatch(new ConversationUpdated((int) $recipientId, $conversation->id));
+        }
+
+        $mentioned = $message->mentions
+            ->reject(fn (User $mentionedUser) => (int) $mentionedUser->id === (int) $user->id);
+
+        if ($mentioned->isNotEmpty()) {
+            $this->notifications->notify($mentioned, NotificationType::ChatMentioned, [
+                'actor' => $user,
+                'subject' => $message,
+                'group_key' => 'chat:mention:'.$conversation->id,
+                'url' => route('chat.conversation', $conversation->id).'?message='.$message->id,
+                'data' => [
+                    'excerpt' => Str::limit((string) $message->body, 120),
+                    'conversation_id' => $conversation->id,
+                    'message_id' => $message->id,
+                ],
+            ]);
         }
 
         return response()->json(['data' => $payload], 201);
@@ -215,6 +251,7 @@ class MessageController extends Controller
     {
         $user = $request->user();
 
+        abort_unless($message->conversation->hasAccessFor($user), 403);
         abort_unless((int) $message->sender_id === (int) $user->id, 403);
         abort_if($message->trashed(), 422, 'Deleted messages cannot be edited.');
         abort_unless(
@@ -232,6 +269,15 @@ class MessageController extends Controller
             'media_items.*.media_type' => ['nullable', 'string', 'max:255'],
             'media_items.*.media_kind' => ['nullable', 'in:none,media,audio,voice'],
             'media_items.*.media_duration' => ['nullable', 'integer', 'min:0', 'max:3600'],
+            'media_items.*.media_metadata' => ['nullable', 'array'],
+            'media_items.*.media_metadata.title' => ['nullable', 'string', 'max:255'],
+            'media_items.*.media_metadata.artist' => ['nullable', 'string', 'max:255'],
+            'media_items.*.media_metadata.album' => ['nullable', 'string', 'max:255'],
+            'media_items.*.media_metadata.album_artist' => ['nullable', 'string', 'max:255'],
+            'media_items.*.media_metadata.year' => ['nullable', 'string', 'max:255'],
+            'media_items.*.media_metadata.genre' => ['nullable', 'string', 'max:255'],
+            'media_items.*.media_metadata.track' => ['nullable', 'string', 'max:255'],
+            'media_items.*.content_hash' => ['nullable', 'string', 'max:64'],
         ]);
 
         $body = trim((string) ($validated['body'] ?? ''));
@@ -311,6 +357,8 @@ class MessageController extends Controller
                             'media_type' => $item['media_type'] ?? null,
                             'media_kind' => $item['media_kind'] ?? 'media',
                             'media_duration' => $item['media_duration'] ?? null,
+                            'media_metadata' => $this->mediaMetadataJson($item['media_metadata'] ?? null),
+                            'content_hash' => $item['content_hash'] ?? null,
                             'created_at' => $now,
                             'updated_at' => $now,
                         ];
@@ -323,6 +371,8 @@ class MessageController extends Controller
                 'is_edited' => true,
                 'edited_at' => now(),
             ]);
+
+            MentionService::syncMessage($message);
 
             return $message->fresh(ChatMessageFormatter::relations());
         });
@@ -337,6 +387,7 @@ class MessageController extends Controller
     {
         $user = $request->user();
 
+        abort_unless($message->conversation->hasAccessFor($user), 403);
         abort_unless((int) $message->sender_id === (int) $user->id, 403);
         abort_unless(
             ContentWindowService::canDelete($message->created_at),
@@ -352,6 +403,7 @@ class MessageController extends Controller
             $mediaItems = $message->mediaItems;
             foreach ($mediaItems as $mediaItem) {
                 if ($this->isSafeChatMediaPath($mediaItem->media_path)
+                    && ! $this->mediaPathUsedByOtherMessages($mediaItem->media_path, (int) $message->id)
                     && Storage::disk('public')->exists($mediaItem->media_path)) {
                     Storage::disk('public')->delete($mediaItem->media_path);
                 }
@@ -361,6 +413,12 @@ class MessageController extends Controller
             // Clear message body
             $message->body = null;
             $message->save();
+
+            // A pin points at something everyone can still open, so it must not
+            // survive the message it belongs to.
+            if ($message->pinned_at !== null) {
+                $message->forceFill(['pinned_at' => null, 'pinned_by_id' => null])->save();
+            }
 
             // Soft delete the message (keeps reply_to_id intact)
             $message->delete();
@@ -380,7 +438,7 @@ class MessageController extends Controller
     public function markRead(Request $request, Conversation $conversation): JsonResponse
     {
         $user = $request->user();
-        abort_unless($conversation->participants()->where('users.id', $user->id)->exists(), 403);
+        abort_unless($conversation->hasAccessFor($user), 403);
 
         $validated = $request->validate([
             'last_message_id' => ['nullable', 'integer'],
@@ -431,6 +489,34 @@ class MessageController extends Controller
     }
 
     /**
+     * Mark a voice note as heard for the viewer. The dot disappears for them
+     * while other recipients keep their own unheard state.
+     */
+    public function markHeard(Request $request, Message $message): JsonResponse
+    {
+        $user = $request->user();
+
+        abort_unless($message->conversation->hasAccessFor($user), 403);
+
+        abort_unless(
+            $message->mediaItems()->where('media_kind', 'voice')->exists(),
+            422,
+            'This message is not a voice note.',
+        );
+
+        MessageDelivery::query()
+            ->where('message_id', $message->id)
+            ->where('user_id', $user->id)
+            ->whereNull('voice_heard_at')
+            ->update([
+                'voice_heard_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+        return response()->json(['voice_heard' => true]);
+    }
+
+    /**
      * Direct conversations cannot be used to bypass a block.
      */
     private function assertDirectConversationAllowed(Conversation $conversation, User $user): void
@@ -439,9 +525,11 @@ class MessageController extends Controller
             return;
         }
 
-        $other = $conversation->participants()
-            ->where('users.id', '!=', $user->id)
+        $otherId = collect($conversation->directParticipantIds())
+            ->reject(fn ($id) => (int) $id === (int) $user->id)
             ->first();
+
+        $other = $otherId ? User::find($otherId) : null;
 
         abort_if($other && $user->isBlockedOrHasBlocked($other), 403, 'Messaging is unavailable due to a block relationship.');
     }
@@ -471,5 +559,31 @@ class MessageController extends Controller
             && str_starts_with($path, 'chat/')
             && ! str_contains($path, '..')
             && ! str_contains($path, "\0");
+    }
+
+    /**
+     * Deduped uploads share one file across messages, so deleting a message
+     * must not remove media another bubble still points at.
+     */
+    private function mediaPathUsedByOtherMessages(string $path, int $messageId): bool
+    {
+        return MessageMedia::query()
+            ->where('media_path', $path)
+            ->where('message_id', '!=', $messageId)
+            ->exists();
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $metadata
+     */
+    private function mediaMetadataJson(?array $metadata): ?string
+    {
+        if (! $metadata) {
+            return null;
+        }
+
+        $json = json_encode($metadata);
+
+        return $json === false ? null : $json;
     }
 }

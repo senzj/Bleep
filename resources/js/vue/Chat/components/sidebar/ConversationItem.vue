@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { sentMediaSummary } from '../../../../media/media-summary';
 
 const props = defineProps({
 	conversation: {
@@ -17,10 +18,9 @@ const preview = computed(() => {
 	if (!last) return 'No messages yet';
 	if (last.is_deleted) return 'Message deleted';
 	if (last.shared_bleep) return 'Sent a bleep post';
-	if (last.media_kind === 'voice') return 'Voice message';
-	if (last.media_kind === 'audio') return 'Audio file';
-	if (last.media_kind === 'media' && !last.body) return 'Attachment';
-	return last.body || 'Media';
+	if (last.body) return last.body;
+
+	return sentMediaSummary(last) || 'Media';
 });
 
 const unreadCount = computed(() => Number(props.conversation.unread_count || 0));

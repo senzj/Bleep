@@ -17,16 +17,100 @@
         return Number.isFinite(value) && value > 0 ? value : fallback;
     };
 
-    const baseUrl = (document.querySelector('meta[name="base_url"]')?.content || window.location.origin)
-        .replace(/\/+$/, '');
+    // Uploads must go to the origin the browser is actually on. The meta tag
+    // is rendered from Laravel's request root, which can still say localhost
+    // when the page was opened over a LAN address; posting there fails with a
+    // network error on a phone even though desktop works.
+    const resolveBaseUrl = () => {
+        const meta = document.querySelector('meta[name="base_url"]')?.content || '';
+
+        try {
+            const url = new URL(meta || '/', window.location.href);
+
+            if (url.origin !== window.location.origin) {
+                return `${window.location.origin}${url.pathname}`.replace(/\/+$/, '');
+            }
+
+            return url.href.replace(/\/+$/, '');
+        } catch {
+            return window.location.origin;
+        }
+    };
+
+    const baseUrl = resolveBaseUrl();
 
     const chunkThreshold = metaNumber('media-chunked-threshold', 8 * 1024 * 1024);
     const fallbackChunkSize = metaNumber('media-chunk-size', 8 * 1024 * 1024);
     const maxFileSize = metaNumber('media-max-file-size', 2 * 1024 * 1024 * 1024);
 
-    // Three requests in flight keeps a single-threaded PHP dev server busy
-    // without flooding it; production servers benefit from the parallelism.
-    const chunkConcurrency = 3;
+    // Two requests in flight keeps a single-worker PHP server (the built-in
+    // dev server cannot run requests in parallel) responsive. Opening three
+    // per file used to queue connections behind each other until the phone
+    // timed out.
+    const chunkConcurrency = 2;
+
+    // A stalled radio (common on phones moving between Wi-Fi and cellular)
+    // used to leave a chunk "uploading" forever. Abort and retry instead. The
+    // window is wide because a busy server may be streaming a video before it
+    // gets to this chunk.
+    const requestTimeout = 120000;
+    const apiTimeout = 180000;
+    const maxAttempts = 3;
+
+    const delay = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+    const formatBytes = (bytes) => {
+        if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+        const units = ['B', 'KB', 'MB', 'GB'];
+        const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+
+        return `${(bytes / 1024 ** index).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+    };
+
+    // Plain-language reasons for the failures a phone upload actually hits.
+    // The server message wins when there is one; these fill the gaps left by
+    // 419/413/network responses, which used to surface as "Upload failed".
+    const statusMessage = (status) => {
+        if (status === 0) return 'Network error. Check your connection and try again.';
+        if (status === 401 || status === 403) return 'Your session ended. Refresh the page and sign in again.';
+        if (status === 408) return 'The server took too long to respond. Please retry.';
+        if (status === 413) return 'The file is larger than the server accepts. Try a smaller file or a shorter video.';
+        if (status === 419) return 'Your session expired. Refresh the page and try again.';
+        if (status === 429) return 'Too many uploads at once. Wait a moment and retry.';
+        if (status >= 500) return 'The server could not store the upload. Please try again.';
+
+        return null;
+    };
+
+    const isRetryableStatus = (status) => status === 0 || status === 408 || status === 429 || status >= 500;
+
+    // One limiter shared by every task, not three per file: uploading four
+    // videos used to open twelve chunk requests at once and starve the link.
+    let activeRequests = 0;
+    const waiters = [];
+
+    const acquireSlot = () => new Promise((resolve) => {
+        if (activeRequests < chunkConcurrency) {
+            activeRequests += 1;
+            resolve();
+
+            return;
+        }
+
+        waiters.push(resolve);
+    });
+
+    const releaseSlot = () => {
+        const next = waiters.shift();
+
+        if (next) {
+            next();
+
+            return;
+        }
+
+        activeRequests = Math.max(0, activeRequests - 1);
+    };
 
     const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
 
@@ -304,38 +388,64 @@
     };
 
     const parseError = (xhr, fallback) => {
-        try {
-            const body = JSON.parse(xhr.responseText || '{}');
-            const first = Object.values(body.errors || {}).flat()?.[0];
+        let body = {};
 
-            return body.message || first || fallback;
+        try {
+            body = JSON.parse(xhr.responseText || '{}');
         } catch {
-            return fallback;
+            body = {};
         }
+
+        const first = Object.values(body.errors || {}).flat()?.[0];
+
+        return body.message || first || statusMessage(xhr.status) || fallback;
     };
 
-    const requestJson = (url, options = {}) => fetch(url, {
-        credentials: 'same-origin',
-        ...options,
-        headers: {
-            Accept: 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRF-TOKEN': csrfToken(),
-            ...(options.headers || {}),
-        },
-    }).then(async (response) => {
-        const body = await response.json().catch(() => ({}));
+    const requestJson = (url, options = {}) => {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), apiTimeout);
 
-        if (!response.ok) {
-            const message = body.message || Object.values(body.errors || {}).flat()?.[0] || 'Upload failed.';
+        return fetch(url, {
+            credentials: 'same-origin',
+            ...options,
+            signal: controller.signal,
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken(),
+                ...(options.headers || {}),
+            },
+        }).then(async (response) => {
+            const body = await response.json().catch(() => ({}));
 
-            throw new Error(message);
-        }
+            if (!response.ok) {
+                const message = body.message
+                    || Object.values(body.errors || {}).flat()?.[0]
+                    || statusMessage(response.status)
+                    || 'Upload failed.';
 
-        return body;
-    });
+                const error = new Error(message);
+                error.retryable = isRetryableStatus(response.status);
 
-    const uploadChunk = (task, index) => new Promise((resolve, reject) => {
+                throw error;
+            }
+
+            return body;
+        }).catch((error) => {
+            if (error?.name === 'AbortError') {
+                const timeout = new Error('The upload request timed out. Please retry.');
+                timeout.retryable = true;
+
+                throw timeout;
+            }
+
+            throw error;
+        }).finally(() => window.clearTimeout(timer));
+    };
+
+    const uploadChunk = async (task, index) => {
+        await acquireSlot();
+
         const start = index * task.chunkSize;
         const end = Math.min(task.size, start + task.chunkSize);
         const blob = task.file.slice(start, end);
@@ -343,57 +453,107 @@
         formData.append('index', String(index));
         formData.append('chunk', blob, `${task.name}.part`);
 
-        const xhr = new XMLHttpRequest();
-        task.currentXhr = xhr;
-        task.xhrs.add(xhr);
+        return new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            task.currentXhr = xhr;
+            task.xhrs.add(xhr);
 
-        const cleanup = () => {
-            task.xhrs.delete(xhr);
-            task.inFlight.delete(index);
+            let released = false;
+            const release = () => {
+                if (released) return;
+                released = true;
+                releaseSlot();
+            };
 
-            if (task.currentXhr === xhr) {
-                task.currentXhr = null;
-            }
-        };
+            const cleanup = () => {
+                task.xhrs.delete(xhr);
+                task.inFlight.delete(index);
 
-        xhr.open('POST', `${baseUrl}/uploads/${task.uploadId}/chunk`);
-        xhr.setRequestHeader('Accept', 'application/json');
-        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-        xhr.setRequestHeader('X-CSRF-TOKEN', csrfToken());
+                if (task.currentXhr === xhr) {
+                    task.currentXhr = null;
+                }
 
-        xhr.upload.addEventListener('progress', (event) => {
-            if (!event.lengthComputable) return;
+                release();
+            };
 
-            // Track each in-flight chunk separately so concurrent uploads add
-            // up instead of overwriting one shared byte counter.
-            task.inFlight.set(index, event.loaded);
-            emit();
+            xhr.open('POST', `${baseUrl}/uploads/${task.uploadId}/chunk`);
+            xhr.setRequestHeader('Accept', 'application/json');
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+            xhr.setRequestHeader('X-CSRF-TOKEN', csrfToken());
+            xhr.timeout = requestTimeout;
+
+            xhr.upload.addEventListener('progress', (event) => {
+                if (!event.lengthComputable) return;
+
+                // Track each in-flight chunk separately so concurrent uploads add
+                // up instead of overwriting one shared byte counter.
+                task.inFlight.set(index, event.loaded);
+                emit();
+            });
+
+            xhr.onload = () => {
+                cleanup();
+
+                if (xhr.status >= 200 && xhr.status < 300) {
+                    try {
+                        resolve(JSON.parse(xhr.responseText || '{}'));
+                    } catch {
+                        resolve({});
+                    }
+
+                    return;
+                }
+
+                const error = new Error(parseError(xhr, `Chunk ${index + 1} failed.`));
+                error.retryable = isRetryableStatus(xhr.status);
+                reject(error);
+            };
+
+            xhr.onerror = () => {
+                cleanup();
+                const error = new Error('Network error while uploading. Check your connection and retry.');
+                error.retryable = true;
+                reject(error);
+            };
+
+            xhr.ontimeout = () => {
+                cleanup();
+                const error = new Error('Upload stalled. Retrying with a fresh connection.');
+                error.retryable = true;
+                reject(error);
+            };
+
+            xhr.onabort = () => {
+                cleanup();
+                reject(abortError());
+            };
+
+            xhr.send(formData);
         });
+    };
 
-        xhr.onload = () => {
-            cleanup();
+    const uploadChunkWithRetry = async (task, index) => {
+        let lastError = null;
 
-            if (xhr.status >= 200 && xhr.status < 300) {
-                resolve(JSON.parse(xhr.responseText || '{}'));
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            if (task.cancelled) throw abortError();
 
-                return;
+            try {
+                return await uploadChunk(task, index);
+            } catch (error) {
+                if (error?.name === 'AbortError' || task.cancelled) throw error;
+
+                lastError = error;
+
+                if (!error?.retryable || attempt === maxAttempts) throw error;
+
+                // Back off a little so a flaky mobile link can recover.
+                await delay(400 * attempt);
             }
+        }
 
-            reject(new Error(parseError(xhr, `Chunk ${index + 1} failed.`)));
-        };
-
-        xhr.onerror = () => {
-            cleanup();
-            reject(new Error('Network error while uploading.'));
-        };
-
-        xhr.onabort = () => {
-            cleanup();
-            reject(abortError());
-        };
-
-        xhr.send(formData);
-    });
+        throw lastError || new Error('Upload failed.');
+    };
 
     const mergeReceived = (...lists) => {
         const merged = new Set();
@@ -427,7 +587,7 @@
                 if (task.received.includes(index)) continue;
 
                 try {
-                    const result = await uploadChunk(task, index);
+                    const result = await uploadChunkWithRetry(task, index);
 
                     if (task.cancelled) throw abortError();
 
@@ -463,6 +623,10 @@
 
     const runTask = (task) => {
         if (task.promise) return task.promise;
+
+        if (task.preflightError) {
+            return Promise.reject(new Error(task.error || 'Upload failed.'));
+        }
 
         task.promise = (async () => {
             task.status = 'uploading';
@@ -571,7 +735,7 @@
             if (existing) {
                 tracked.push(existing);
 
-                if (!existing.promise && existing.status !== 'complete') {
+                if (!existing.promise && existing.status !== 'complete' && !existing.preflightError) {
                     runTask(existing).catch(() => {});
                 }
 
@@ -579,6 +743,20 @@
             }
 
             const task = createTask(file, context);
+
+            // Fail fast with the real reason instead of letting the browser
+            // grind through a file the server will reject anyway.
+            if (file.size > maxFileSize) {
+                task.status = 'error';
+                task.preflightError = true;
+                task.error = `"${file.name}" is ${formatBytes(file.size)}. The maximum upload size is ${formatBytes(maxFileSize)}.`;
+                saveTask(task).catch(() => {});
+                tracked.push(task);
+                emit();
+
+                return;
+            }
+
             saveTask(task).catch(() => {});
             tracked.push(task);
             emit();
@@ -590,6 +768,10 @@
 
     const prepareFiles = async (files, { context = 'bleep', onProgress = null } = {}) => {
         const tracked = trackFiles(files, context);
+
+        const invalid = tracked.find((task) => task.preflightError);
+        if (invalid) throw new Error(invalid.error || 'Upload failed.');
+
         const totalBytes = tracked.reduce((total, task) => total + task.size, 0);
 
         const report = () => {

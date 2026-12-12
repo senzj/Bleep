@@ -16,6 +16,7 @@ import {
     ThumbsUp,
     Trash2,
 } from 'lucide-vue-next';
+import EmojiPickerModal from '../components/EmojiPickerModal.vue';
 import { REACTIONS, formatEditedTimestamp, formatNoteTimestamp, noteVariant } from './boardLayout';
 
 const props = defineProps({
@@ -92,6 +93,18 @@ const reactionCount = (key) => Number(counts.value[key] ?? 0);
 const pick = (key) => {
     emit('menu-toggle', { noteId: props.note.id, menu: 'reaction', open: false });
     emit('react', key);
+};
+
+const pickerOpen = ref(false);
+
+const openReactionPicker = () => {
+    emit('menu-toggle', { noteId: props.note.id, menu: 'reaction', open: false });
+    pickerOpen.value = true;
+};
+
+const pickFromPicker = (reaction) => {
+    pickerOpen.value = false;
+    pick(reaction.key);
 };
 
 const reportNote = () => {
@@ -309,6 +322,12 @@ const style = computed(() => {
                             </span>
                         </button>
                     </li>
+                    <li class="border-t border-base-300 pt-1">
+                        <button type="button" class="text-sm font-semibold text-primary" @click="openReactionPicker">
+                            <span aria-hidden="true" class="text-base">+</span>
+                            <span>More reactions</span>
+                        </button>
+                    </li>
                 </ul>
             </details>
 
@@ -366,5 +385,14 @@ const style = computed(() => {
                 </ul>
             </details>
         </footer>
+
+        <EmojiPickerModal
+            :open="pickerOpen"
+            title="React to this note"
+            :options="REACTIONS"
+            :selected="mine"
+            @select="pickFromPicker"
+            @close="pickerOpen = false"
+        />
     </article>
 </template>

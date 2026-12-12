@@ -20,6 +20,23 @@
      */
     const isIgnored = (element) => Boolean(element.closest?.(IGNORED_SELECTOR));
 
+    // A deferred source is not a failed load. Videos and NSFW tiles wait for
+    // the view/queue before they fetch anything, so arming a timeout here
+    // would cover every off-screen tile with a false error card.
+    const isDeferred = (element) => {
+        if (element.tagName === 'VIDEO') {
+            return !element.currentSrc
+                && !element.getAttribute('src')
+                && Boolean(element.querySelector('source[data-src], source[data-media-src]'));
+        }
+
+        if (element.tagName === 'IMG' && !element.getAttribute('src')) {
+            return element.hasAttribute('data-src') || element.hasAttribute('data-media-src');
+        }
+
+        return false;
+    };
+
     const currentUrl = (element) => {
         if (element.currentSrc) return element.currentSrc;
         if (element.src) return element.src;
@@ -136,6 +153,23 @@
 
         if (element.tagName === 'IMG') {
             element.src = cacheBust(url);
+        } else if (element.tagName === 'VIDEO' && typeof window.reloadVideo === 'function') {
+            // Video retries go back through the one-at-a-time queue so a tap on
+            // Retry cannot open a competing stream (and reload the whole feed).
+            const sources = element.querySelectorAll('source');
+
+            if (sources.length) {
+                sources.forEach((source) => {
+                    const original = source.dataset.src || source.dataset.mediaSrc || source.src;
+                    if (original) source.src = cacheBust(original);
+                });
+            } else {
+                element.src = cacheBust(url);
+            }
+
+            window.reloadVideo(element);
+
+            return;
         } else {
             const sources = element.querySelectorAll('source');
 
@@ -160,6 +194,9 @@
         if (isIgnored(element)) return;
 
         if (element.dataset.mediaErrorShown === '1') return;
+
+        // Nothing has been requested yet, so nothing can be slow.
+        if (isDeferred(element)) return;
 
         if (element.tagName === 'IMG') {
             if (element.complete && element.naturalWidth > 0) return;
@@ -186,9 +223,21 @@
         const element = event.currentTarget;
         if (isIgnored(element)) return;
 
+        // A <source> with no src fires `error` as soon as it is inserted. Deferred
+        // media is waiting its turn, not broken.
+        if (isDeferred(element)) return;
+
+        const failed = event.target;
+        if (failed !== element && failed.tagName === 'SOURCE' && !failed.getAttribute('src')) return;
+
         const url = currentUrl(element);
 
         showError(element, 'Media could not be loaded.');
+
+        // A HEAD to a video URL only queues behind the stream that is already
+        // struggling. Images get the detailed message, audio/video keep the generic one.
+        if (element.tagName !== 'IMG') return;
+
         const message = await classify(url);
 
         if (element.dataset.mediaErrorShown === '1') {
@@ -254,8 +303,9 @@
                     if (target.matches?.(`${SELECTOR}, source`)) {
                         const element = target.matches('source') ? target.closest('video, audio') : target;
                         if (element) {
-                            seen.delete(element);
-                            attach(element);
+                            // Re-arm only: attaching again would double every
+                            // listener on a video whose source just arrived.
+                            if (!seen.has(element)) attach(element);
                             arm(element);
                         }
                     }

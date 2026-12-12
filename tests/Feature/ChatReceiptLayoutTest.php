@@ -1,0 +1,59 @@
+<?php
+
+it('shows the receipt on every sender\'s latest message', function () {
+    $list = file_get_contents(resource_path('js/vue/Chat/components/messages/MessageList.vue'));
+
+    expect($list)
+        ->toContain('const latestMessageIds = computed')
+        ->toContain('latestMessageIds.has(Number(message.id))')
+        ->not->toContain('latestOwnMessageId');
+});
+
+it('puts reactions under the bubble and the receipt below the clock', function () {
+    $bubble = file_get_contents(resource_path('js/vue/Chat/components/messages/MessageBubble.vue'));
+
+    $anchorAt = strpos($bubble, 'chat-message-anchor');
+    $reactionsAt = strpos($bubble, '<MessageFooter');
+    $seenAt = strpos($bubble, '<MessageSeen');
+    $clockAt = strpos($bubble, 'class="chat-footer');
+
+    expect($anchorAt)->not->toBeFalse();
+    expect($reactionsAt)->not->toBeFalse();
+    expect($seenAt)->not->toBeFalse();
+    expect($clockAt)->not->toBeFalse();
+
+    // Reactions trail the bubble, then the clock, and the receipt is last.
+    expect($reactionsAt)->toBeGreaterThan($anchorAt);
+    expect($clockAt)->toBeGreaterThan($reactionsAt);
+    expect($seenAt)->toBeGreaterThan($clockAt);
+
+    // The reaction row leans away from the sender's side.
+    expect($bubble)
+        ->toContain(':class="mine ? \'flex justify-start\' : \'flex justify-end\'"')
+        ->toContain('class="chat-footer mt-1 flex w-full flex-wrap items-center');
+});
+
+it('lists readers by name and only compacts after eight people', function () {
+    $seen = file_get_contents(resource_path('js/vue/Chat/components/messages/MessageSeen.vue'));
+
+    expect($seen)
+        ->toContain('const MAX_NAMES = 8')
+        ->toContain('hiddenViewerCount')
+        ->toContain('Seen by {{ readerNames }}')
+        ->toContain('receiptTitle')
+        ->not->toContain('MAX_AVATARS');
+});
+
+it('keeps chat membership strict in the model and broadcast channels', function () {
+    $conversation = file_get_contents(app_path('Models/Conversation.php'));
+    $channels = file_get_contents(base_path('routes/channels.php'));
+
+    expect($conversation)
+        ->toContain('public function hasAccessFor')
+        ->toContain('public function directParticipantIds')
+        ->toContain("wherePivotNull('left_at')");
+
+    expect($channels)
+        ->toContain('hasAccessFor')
+        ->not->toContain("whereHas('participants'");
+});

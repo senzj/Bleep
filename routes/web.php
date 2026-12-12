@@ -20,10 +20,15 @@ use App\Http\Controllers\Chat\ConversationController;
 use App\Http\Controllers\Chat\GroupController;
 use App\Http\Controllers\Chat\MediaUploadController;
 use App\Http\Controllers\Chat\MessageController;
+use App\Http\Controllers\Chat\MessageForwardController;
+use App\Http\Controllers\Chat\MessagePinController;
 use App\Http\Controllers\Chat\MessageReactionController;
+use App\Http\Controllers\Chat\PinnedMessageController;
+use App\Http\Controllers\Chat\ThemeController;
 use App\Http\Controllers\FollowingController;
 use App\Http\Controllers\FollowRequestController;
 use App\Http\Controllers\LegalController;
+use App\Http\Controllers\MentionController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PostController;
 use App\Http\Controllers\ReportsController;
@@ -227,9 +232,28 @@ Route::middleware('auth')->group((function () {
         ->name('chat.conversations.search');
     Route::get('/chat/conversations/{conversation}/shared', [GroupController::class, 'shared'])
         ->name('chat.conversations.shared');
+    Route::get('/chat/conversations/{conversation}/pinned', [PinnedMessageController::class, 'index'])
+        ->name('chat.conversations.pinned');
+
+    // Chat themes: personal, shared, copying and uploads
+    Route::get('/chat/theme', [ThemeController::class, 'show'])->name('chat.theme.show');
+    Route::post('/chat/theme', [ThemeController::class, 'store'])->name('chat.theme.store');
+    Route::post('/chat/theme/background', [ThemeController::class, 'uploadBackground'])->name('chat.theme.background');
+    Route::post('/chat/conversations/{conversation}/theme', [ThemeController::class, 'applyShared'])
+        ->name('chat.conversations.theme.apply');
+    Route::post('/chat/conversations/{conversation}/theme/opt-out', [ThemeController::class, 'optOut'])
+        ->name('chat.conversations.theme.opt-out');
+    Route::post('/chat/conversations/{conversation}/theme/share', [ThemeController::class, 'share'])
+        ->name('chat.conversations.theme.share');
+    Route::get('/chat/conversations/{conversation}/members/{user}/theme', [ThemeController::class, 'memberTheme'])
+        ->name('chat.conversations.members.theme');
+    Route::post('/chat/conversations/{conversation}/avatar', [GroupController::class, 'updateAvatar'])
+        ->name('chat.conversations.avatar');
 
     Route::post('/chat/media', [MediaUploadController::class, 'store'])
         ->name('chat.media.store');
+    Route::delete('/chat/media', [MediaUploadController::class, 'destroy'])
+        ->name('chat.media.destroy');
 
     Route::post('/messages', [MessageController::class, 'store'])
         ->name('chat.messages.store');
@@ -241,6 +265,16 @@ Route::middleware('auth')->group((function () {
         ->name('chat.conversations.read');
     Route::post('/messages/{message}/reactions', [MessageReactionController::class, 'toggle'])
         ->name('chat.messages.reactions.toggle');
+    Route::post('/messages/{message}/heard', [MessageController::class, 'markHeard'])
+        ->name('chat.messages.heard');
+    Route::post('/messages/forward', [MessageForwardController::class, 'store'])
+        ->name('chat.messages.forward');
+    Route::post('/messages/{message}/pin', [MessagePinController::class, 'store'])
+        ->withTrashed()
+        ->name('chat.messages.pin');
+    Route::delete('/messages/{message}/pin', [MessagePinController::class, 'destroy'])
+        ->withTrashed()
+        ->name('chat.messages.unpin');
 
     // Notifications
     Route::get('/notifications', [NotificationController::class, 'index'])
@@ -255,6 +289,10 @@ Route::middleware('auth')->group((function () {
         ->name('notifications.read-all');
     Route::post('/api/notifications/{notification}/read', [NotificationController::class, 'markRead'])
         ->name('notifications.read');
+
+    // Ranked @mention candidates for comment composers.
+    Route::get('/api/mentions/suggest', [MentionController::class, 'suggest'])
+        ->name('api.mentions.suggest');
 
     // Bleep Resource Routes
     Route::post('/bleeps', [BleepController::class, 'store']);

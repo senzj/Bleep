@@ -74,7 +74,27 @@ export const timeline = {
         let pendingTime = null;
         let seeking = false;
         let seekGuard = 0;
+        let seekToken = 0;
         let spinner = null;
+        let lastFrameTime = null;
+        let frameTimer = 0;
+
+        // The viewer reuses one <video> for every clip. The preview must follow
+        // the current source instead of staying bound to the first frame it saw.
+        const syncPreviewSource = () => {
+            if (!previewVideo) return;
+
+            const src = videoSrc(video);
+            if (!src || previewVideo.dataset.previewSrc === src) return;
+
+            previewVideo.dataset.previewSrc = src;
+            previewVideo.src = src;
+            preview.classList.remove('has-frame', 'is-loading');
+            lastFrameTime = null;
+            pendingTime = null;
+            seeking = false;
+            window.clearTimeout(seekGuard);
+        };
 
         const ensurePreview = () => {
             if (preview) return;
@@ -113,16 +133,21 @@ export const timeline = {
             });
 
             previewVideo.addEventListener('seeked', () => {
-                seeking = false;
+                // A late event from an aborted seek must not clear the spinner
+                // for the seek that is actually in flight.
+                if (!seeking) return;
+
                 window.clearTimeout(seekGuard);
 
                 if (previewVideo.readyState >= 2 && previewVideo.videoWidth > 0) {
                     preview.classList.add('has-frame');
                 }
 
-                if (pendingTime !== null) {
-                    const next = pendingTime;
-                    pendingTime = null;
+                const next = pendingTime;
+                pendingTime = null;
+                seeking = false;
+
+                if (next !== null) {
                     requestFrame(next);
                 } else {
                     preview.classList.remove('is-loading');
@@ -130,16 +155,26 @@ export const timeline = {
             });
 
             previewVideo.addEventListener('error', () => {
+                seeking = false;
+                pendingTime = null;
+                window.clearTimeout(seekGuard);
                 preview.classList.remove('has-frame', 'is-loading');
             });
 
-            const src = videoSrc(video);
-            if (src) previewVideo.src = src;
+            syncPreviewSource();
         };
 
         // One seek at a time: fast pointer movement keeps only the latest target.
         const requestFrame = (time) => {
             if (!previewVideo) return;
+
+            // A frame within a fifth of a second of the last one looks identical
+            // but costs another range request. Skip it.
+            if (lastFrameTime !== null
+                && Math.abs(time - lastFrameTime) < 0.2
+                && preview.classList.contains('has-frame')) {
+                return;
+            }
 
             if (SHOW_PREVIEW_LOADING) preview.classList.add('is-loading');
 
@@ -150,10 +185,25 @@ export const timeline = {
             }
 
             seeking = true;
+            lastFrameTime = time;
 
-            // An aborted seek never fires `seeked`; don't stay stuck forever.
+            const token = ++seekToken;
+
+            // An aborted seek never fires `seeked`. Without this the spinner
+            // stayed up forever once the browser started coalescing seeks.
+            // On timeout, drop the stale seek and run the newest target.
             window.clearTimeout(seekGuard);
-            seekGuard = window.setTimeout(() => { seeking = false; }, 2000);
+            seekGuard = window.setTimeout(() => {
+                if (token !== seekToken) return;
+
+                seeking = false;
+                preview.classList.remove('is-loading');
+
+                const next = pendingTime;
+                pendingTime = null;
+
+                if (next !== null) requestFrame(next);
+            }, 900);
 
             try {
                 if (typeof previewVideo.fastSeek === 'function') {
@@ -173,6 +223,13 @@ export const timeline = {
             return rect.width > 0 ? clamp((clientX - rect.left) / rect.width, 0, 1) : 0;
         };
 
+        // Coalesce pointer movement into one frame request. Without this a
+        // drag across the bar issued a seek (and a range request) per event.
+        const scheduleFrame = (time) => {
+            window.clearTimeout(frameTimer);
+            frameTimer = window.setTimeout(() => requestFrame(time), 90);
+        };
+
         const showPreview = (clientX) => {
             if (!hasDuration()) return;
 
@@ -189,12 +246,18 @@ export const timeline = {
             previewTime.textContent = formatVideoTime(time);
             preview.classList.add('is-visible');
 
-            requestFrame(time);
+            scheduleFrame(time);
 
             return fraction;
         };
 
-        const hidePreview = () => preview?.classList.remove('is-visible', 'is-loading');
+        const hidePreview = () => {
+            window.clearTimeout(frameTimer);
+            // The in-flight seek may still land; its guard will release the
+            // lock. Drop any queued target for the preview we just hid.
+            pendingTime = null;
+            preview?.classList.remove('is-visible', 'is-loading');
+        };
 
         // Seeking
         const seekToFraction = (fraction) => {
@@ -266,6 +329,10 @@ export const timeline = {
         video.addEventListener('progress', paintBuffered);
         video.addEventListener('seeked', paintBuffered);
         video.addEventListener('canplay', paintBuffered);
+
+        video.addEventListener('loadstart', syncPreviewSource);
+        video.addEventListener('emptied', syncPreviewSource);
+        video.addEventListener('durationchange', syncPreviewSource);
 
         syncTime();
     },

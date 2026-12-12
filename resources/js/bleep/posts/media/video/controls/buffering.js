@@ -14,6 +14,9 @@ export const buffering = {
         spinner.innerHTML = '<span class="loading loading-spinner loading-lg"></span>';
         host.appendChild(spinner);
 
+        // The viewer can move the video to a new parent; keep the spinner with it.
+        const shell = () => video.parentElement || host;
+
         let timer = 0;
 
         const show = () => {
@@ -21,6 +24,9 @@ export const buffering = {
 
             timer = window.setTimeout(() => {
                 timer = 0;
+
+                if (spinner.parentElement !== shell()) shell().appendChild(spinner);
+
                 spinner.classList.add('is-active');
             }, SHOW_DELAY);
         };

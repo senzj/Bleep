@@ -1,11 +1,13 @@
-// Media loading runs after the page has finished loading its assets and
-// components, then only fetches media that is visible or about to be visible.
-// Nothing here loops over the whole document up front, so a feed with hundreds
-// of posts never blocks the UI while it warms up.
+// Media loading starts as soon as the document has been parsed, then only
+// fetches media that is visible or about to be visible. Nothing here loops
+// over the whole document up front, so a feed with hundreds of posts never
+// blocks the UI while it warms up.
 (function () {
     'use strict';
 
-    const ROOT_MARGIN = '400px 0px';
+    // Prefetch a little further ahead than the viewport so the next tile is
+    // already decoded by the time it scrolls in.
+    const ROOT_MARGIN = '800px 0px';
     const observed = new WeakSet();
     const pendingFallback = new Set();
     let observer = null;
@@ -59,7 +61,7 @@
 
     // Load a single image
     const loadImage = (img) => {
-        const src = img.getAttribute('data-src');
+        const src = img.getAttribute('data-src') || img.getAttribute('data-media-src');
         if (src && !img.src) {
             clearPendingWhenReady(img);
 
@@ -68,24 +70,9 @@
         }
     };
 
-    // Load a single video
-    const loadVideo = (video) => {
-        const sources = video.querySelectorAll('source[data-src], source[data-media-src]');
-        sources.forEach((source) => {
-            const src = source.getAttribute('data-src') || source.getAttribute('data-media-src');
-            if (src && !source.src) {
-                source.src = src;
-                source.removeAttribute('data-src');
-                source.removeAttribute('data-media-src');
-            }
-        });
-
-        clearPendingWhenReady(video);
-
-        if (video.load) {
-            video.load();
-        }
-    };
+    // Video sources are owned by video/queue.js (one stream at a time), so
+    // this loader never touches them. Leaving them out here is what stops a
+    // feed from opening every nearby video at once.
 
     // Load a single audio element
     const loadAudio = (audio) => {
@@ -99,8 +86,6 @@
     const load = (el) => {
         if (el.tagName === 'IMG') {
             loadImage(el);
-        } else if (el.tagName === 'VIDEO') {
-            loadVideo(el);
         } else if (el.tagName === 'AUDIO') {
             loadAudio(el);
         }
@@ -112,10 +97,7 @@
     // True when the element still has something left to fetch.
     const needsLoading = (el) => {
         if (el.tagName === 'IMG') {
-            return el.hasAttribute('data-src');
-        }
-        if (el.tagName === 'VIDEO') {
-            return el.querySelector('source[data-src], source[data-media-src]') !== null;
+            return el.hasAttribute('data-src') || el.hasAttribute('data-media-src');
         }
         if (el.tagName === 'AUDIO') {
             return el.hasAttribute('data-src');
@@ -124,16 +106,35 @@
         return false;
     };
 
+    // NSFW media must not be fetched until the viewer presses View. The reveal
+    // script adds data-revealed to the wrapper before asking loadNewMedia to
+    // watch the content, so anything still covered is skipped here.
+    const isCoveredByNsfwGate = (el) => {
+        const content = el.closest?.('.nsfw-content');
+
+        if (!content) {
+            return false;
+        }
+
+        const wrapper = content.closest('.bleep-nsfw-wrapper, .nsfw-wrapper');
+
+        return wrapper?.dataset?.revealed !== '1';
+    };
+
+    // Images are cheap and may be watched far ahead. Videos are not: a feed
+    // with many open streams starves the rest of the page on a LAN, so they
+    // are left to video/queue.js which loads one at a time.
     const mediaIn = (root) => {
         const nodes = [];
 
-        if (root.matches?.('img[data-src], video, audio[data-src]')) {
+        if (root.matches?.('img[data-src], img[data-media-src], audio[data-src]')) {
             nodes.push(root);
         }
 
-        root.querySelectorAll?.('img[data-src], video, audio[data-src]').forEach((el) => nodes.push(el));
+        root.querySelectorAll?.('img[data-src], img[data-media-src], audio[data-src]')
+            .forEach((el) => nodes.push(el));
 
-        return nodes;
+        return nodes.filter((el) => !isCoveredByNsfwGate(el));
     };
 
     const ensureObserver = () => {
@@ -261,18 +262,18 @@
         };
 
         if ('requestIdleCallback' in window) {
-            requestIdleCallback(begin, { timeout: 1200 });
+            requestIdleCallback(begin, { timeout: 250 });
         } else {
             window.setTimeout(begin, 0);
         }
     };
 
-    // Wait for every script, stylesheet and image the page needs before we
-    // start pulling media. `load` already implies the document is complete;
-    // an idle callback keeps the first media request off the critical path.
-    if (document.readyState === 'complete') {
-        start();
+    // Do not wait for `window.load` (which can be delayed by slow remote fonts
+    // or unrelated images). The DOM is enough to start pulling media, so the
+    // first tiles appear much sooner while the page finishes settling.
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start, { once: true });
     } else {
-        window.addEventListener('load', start, { once: true });
+        start();
     }
 })();

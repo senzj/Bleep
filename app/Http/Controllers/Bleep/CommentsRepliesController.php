@@ -5,11 +5,14 @@ namespace App\Http\Controllers\Bleep;
 use App\Enums\NotificationType;
 use App\Http\Controllers\Controller;
 use App\Models\Comments;
+use App\Models\User;
 use App\Services\ContentWindowService;
 use App\Services\MediaUploadService;
+use App\Services\Mentions\MentionService;
 use App\Services\Notifications\NotificationData;
 use App\Services\Notifications\NotificationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
 class CommentsRepliesController extends Controller
@@ -120,7 +123,10 @@ class CommentsRepliesController extends Controller
         $reply->loadCount(['likes', 'replies']);
         $reply->setAttribute('liked', false);
 
+        $mentioned = MentionService::syncComment($reply);
+
         $this->notifyParentAuthor($comment, $reply);
+        $this->notifyMentioned($reply, $mentioned, excluded: [$comment->user_id]);
 
         $viewerSeed = Auth::check() ? Auth::id() : $request->session()->getId();
         $transformed = $this->transformComment($reply, $viewerSeed);
@@ -142,10 +148,31 @@ class CommentsRepliesController extends Controller
         $this->notifications->notify($parent->user, NotificationType::CommentReplied, [
             'actor' => Auth::user(),
             'subject' => $reply,
-            'url' => route('post', $parent->bleep_id),
+            'url' => route('post', $parent->bleep_id).'?comment='.$reply->id,
             'group_key' => 'reply:comment:'.$parent->id,
             'data' => NotificationData::comment($reply),
         ]);
+    }
+
+    /**
+     * Notify people named with @username in the reply body.
+     *
+     * @param  Collection<int, User>  $mentioned
+     * @param  array<int, int|string|null>  $excluded
+     */
+    private function notifyMentioned(Comments $reply, $mentioned, array $excluded = []): void
+    {
+        $recipients = $mentioned->reject(fn ($user) => in_array((int) $user->id, array_map('intval', $excluded), true));
+
+        foreach ($recipients as $recipient) {
+            $this->notifications->notify($recipient, NotificationType::CommentMentioned, [
+                'actor' => Auth::user(),
+                'subject' => $reply,
+                'url' => route('post', $reply->bleep_id).'?comment='.$reply->id,
+                'group_key' => 'comment:mention:'.$reply->id.':'.$recipient->id,
+                'data' => NotificationData::comment($reply),
+            ]);
+        }
     }
 
     /**

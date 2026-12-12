@@ -166,12 +166,17 @@ class ConversationController extends Controller
         $conversations = $user->conversations()
             ->with([
                 'participants:id,username,dname,profile_picture',
+                'sharedThemeSetter:id,username,dname',
                 'latestMessage' => fn ($query) => $query->with(ChatMessageFormatter::relations()),
                 'invites' => fn ($query) => $query->where('status', ConversationInvite::STATUS_PENDING)->with('user'),
             ])
             ->orderByDesc('conversation_user.is_pinned')
             ->orderByDesc('last_message_at')
-            ->get();
+            ->get()
+            // A direct thread is strictly the two people it belongs to. Stray
+            // pivot rows must not put it back in someone's sidebar.
+            ->filter(fn (Conversation $conversation) => $conversation->is_group || $conversation->hasAccessFor($user))
+            ->values();
 
         $participantIds = $conversations
             ->flatMap(fn (Conversation $conversation) => $conversation->participants->pluck('id'))
@@ -244,6 +249,13 @@ class ConversationController extends Controller
                     : ($otherNames->first() ?: 'Direct Message'),
                 'is_group' => $conversation->is_group,
                 'avatar' => $otherParticipants->first()?->profile_picture_url,
+                'avatar_url' => $conversation->avatar_path
+                    ? asset('storage/'.ltrim($conversation->avatar_path, '/'))
+                    : ($conversation->is_group ? null : $otherParticipants->first()?->profile_picture_url),
+                'shared_theme' => $conversation->shared_theme,
+                'shared_theme_set_by' => $conversation->sharedThemeSetter?->only(['id', 'username', 'dname']),
+                'shared_theme_set_at' => optional($conversation->shared_theme_set_at)?->toIso8601String(),
+                'theme_opt_out' => (bool) ($viewerPivot?->theme_opt_out ?? false),
                 'participants' => $participants,
                 'role' => $viewerPivot?->role,
                 'is_admin' => (bool) $isAdmin,
@@ -297,7 +309,7 @@ class ConversationController extends Controller
     {
         $user = $request->user();
 
-        abort_unless($conversation->participants()->where('users.id', $user->id)->exists(), 403);
+        abort_unless($conversation->canReadHistoryFor($user), 403);
 
         $limit = max(1, min(100, (int) $request->query('limit', 20)));
         $beforeId = (int) $request->query('before_id', 0);
@@ -360,9 +372,14 @@ class ConversationController extends Controller
             ->where('is_group', false)
             ->whereHas('participants', fn ($query) => $query->where('users.id', $me->id))
             ->whereHas('participants', fn ($query) => $query->where('users.id', $otherUserId))
-            ->withCount('participants')
             ->get()
-            ->first(fn ($conversation) => $conversation->participants_count === 2);
+            ->first(function (Conversation $conversation) use ($me, $otherUserId) {
+                $activeIds = $conversation->activeParticipantIds();
+
+                return count($activeIds) === 2
+                    && in_array((int) $me->id, $activeIds, true)
+                    && in_array($otherUserId, $activeIds, true);
+            });
 
         if (! $existing) {
             if (! $otherUser->canReceiveDirectMessageFrom($me)) {
@@ -401,7 +418,7 @@ class ConversationController extends Controller
     public function leave(Request $request, Conversation $conversation): JsonResponse
     {
         $user = $request->user();
-        $participant = $conversation->participants()
+        $participant = $conversation->activeParticipants()
             ->where('users.id', $user->id)
             ->first();
 

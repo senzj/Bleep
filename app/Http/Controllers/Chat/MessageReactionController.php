@@ -19,7 +19,7 @@ class MessageReactionController extends Controller
         $user = $request->user();
 
         $conversation = $message->conversation;
-        abort_unless($conversation->participants()->where('users.id', $user->id)->exists(), 403);
+        abort_unless($conversation->hasAccessFor($user), 403);
         abort_if($message->trashed(), 422, 'Cannot react to deleted messages.');
 
         $validated = $request->validate([

@@ -27,6 +27,10 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             BleepSeeder::class,
             CommentSeeder::class,
+            LikeSeeder::class,
+            ShareSeeder::class,
+            ViewSeeder::class,
+            RepostSeeder::class,
         ]);
     }
 }

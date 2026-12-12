@@ -23,15 +23,31 @@ it('declares the navigation token that cancels stale media loads', function () {
     expect($source)->toMatch('/let navigationToken = 0;/');
 });
 
-it('carries video state between the feed player and the viewer', function () {
+it('moves the live feed video into the viewer instead of reloading it', function () {
     $source = file_get_contents(resource_path('js/bleep/modals/mediamodal.js'));
+    $css = file_get_contents(resource_path('css/bleep/media/viewer.css'));
 
-    expect($source)->toContain('captureInlineVideo')
-        ->toContain('syncViewerVideoToInline')
-        ->toContain('activeVideoBridge');
+    expect($source)
+        ->toContain('adoptInlineVideo')
+        ->toContain('releaseAdoptedVideo')
+        ->toContain('activeAdoption')
+        ->toContain('bleep-video-adopted')
+        ->toContain('window.bleepOpenMediaViewer')
+        ->not->toContain('captureInlineVideo')
+        ->not->toContain('syncViewerVideoToInline');
+
+    expect($css)
+        ->toContain('#media-modal-video-stage.is-adopting')
+        ->toContain('.bleep-video-adopted');
 });
 
-it('fullscreens the video itself and lends it native controls', function () {
+it('leaves gallery stacks to the stack script', function () {
+    $source = file_get_contents(resource_path('js/bleep/modals/mediamodal.js'));
+
+    expect($source)->toContain('[data-gallery-stack], [data-gallery-morph]');
+});
+
+it('fullscreens the player container and only lends native controls to the iOS video', function () {
     // The player was split into modules; the entry file wires them together.
     $source = collect([
         'js/bleep/posts/media/video.js',
@@ -39,11 +55,31 @@ it('fullscreens the video itself and lends it native controls', function () {
         'js/bleep/posts/media/video/controls/fullscreen.js',
     ])->map(fn (string $path) => file_get_contents(resource_path($path)))->implode("\n");
 
-    expect($source)->toContain('video.requestFullscreen')
+    // The container is the fullscreen surface so the custom bar stays usable.
+    // iOS can only fullscreen the <video>, so it falls back to the native player.
+    expect($source)->toContain('target.requestFullscreen')
+        ->toContain('video.webkitEnterFullscreen')
         ->toContain("video.dataset.customControls === '1'");
 
     $this->get('/')
         ->assertOk()
         ->assertSee('data-no-autoplay', false)
         ->assertSee('id="media-modal-video"', false);
+});
+
+it('drags the image with the pointer before zooming in', function () {
+    $source = file_get_contents(resource_path('js/bleep/modals/mediamodal.js'));
+
+    expect($source)
+        ->toContain('translateX = gesture.startTranslateX + deltaX;')
+        ->toContain('translateY = gesture.startTranslateY + deltaY;')
+        ->not->toContain('if (scale > 1) {');
+});
+
+it('lets a video slide own the arrow keys', function () {
+    $source = file_get_contents(resource_path('js/bleep/modals/mediamodal.js'));
+
+    expect($source)
+        ->toContain("mediaItems[currentIndex]?.type === 'video'")
+        ->toContain('return;');
 });

@@ -11,6 +11,9 @@ import MessageSeen from './MessageSeen.vue';
 import { useMessageStore } from '../../store/useMessageStore';
 import { useChatPreferences } from '../../composables/useChatPreferences';
 import MessageFooter from './MessageFooter.vue';
+import EmojiPickerModal from '../../../components/EmojiPickerModal.vue';
+import { REACTION_OPTIONS } from '../../../components/reactionOptions';
+import { copyMessageText } from '../../composables/messageClipboard';
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🔥'];
 
@@ -20,6 +23,10 @@ const props = defineProps({
         required: true,
     },
     mine: {
+        type: Boolean,
+        default: false,
+    },
+    system: {
         type: Boolean,
         default: false,
     },
@@ -39,16 +46,56 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    showSeenReceipt: {
+        type: Boolean,
+        default: false,
+    },
+    selecting: {
+        type: Boolean,
+        default: false,
+    },
+    selected: {
+        type: Boolean,
+        default: false,
+    },
 });
 
-const emit = defineEmits(['edit-message', 'delete-message', 'reply', 'react', 'scroll-to-message']);
+const emit = defineEmits([
+    'edit-message',
+    'delete-message',
+    'reply',
+    'react',
+    'scroll-to-message',
+    'forward-message',
+    'select-message',
+    'start-selection',
+    'selection-toggle',
+]);
 const store = useMessageStore();
 const { preferences, bubbleClass, displayName } = useChatPreferences();
 
 const senderLabel = computed(() => displayName(props.message.sender, props.message.sender?.username || 'user'));
 
+const systemText = computed(() => {
+    switch (props.message.system_event) {
+        case 'theme.personal':
+            return `${senderLabel.value} changed their chat theme`;
+        case 'theme.shared':
+            return `${senderLabel.value} applied a new chat theme`;
+        case 'theme.share':
+            return `${senderLabel.value} shared their chat theme`;
+        case 'conversation.avatar':
+            return `${senderLabel.value} changed the chat photo`;
+        default:
+            return props.message.body || '';
+    }
+});
+
 const showActionMenu = ref(false);
 const showEmojiPicker = ref(false);
+const pickerOpen = ref(false);
+const copyNotice = ref('');
+let copyNoticeTimer = null;
 const editing = ref(false);
 const editBody = ref('');
 const editError = ref('');
@@ -79,6 +126,13 @@ const isDeleted = computed(() => props.message.is_deleted);
 const hasEditMedia = computed(() => retainedMediaItems.value.length + pendingMediaItems.value.length > 0);
 
 const displayBody = computed(() => Boolean(props.message.body) && !props.message.shared_bleep);
+
+const messageTime = computed(() => {
+    const date = new Date(props.message.created_at);
+    if (Number.isNaN(date.getTime())) return '';
+
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+});
 
 const attachmentItems = computed(() => normalizeMessageMedia(props.message).filter((item) => item.media_kind !== 'voice'));
 const hasAttachments = computed(() => Boolean(props.message.shared_bleep) || attachmentItems.value.length > 0);
@@ -226,7 +280,17 @@ const toggleActionMenu = () => {
     }
 };
 
+// While selecting, a tap anywhere on the row toggles it instead of opening
+// menus, reacting or following a link.
+const onSelectionClick = (event) => {
+    if (!props.selecting) return;
+    event.preventDefault();
+    event.stopPropagation();
+    emit('selection-toggle', props.message.id);
+};
+
 const onPointerDown = (event) => {
+    if (props.selecting) return;
     // Long press for mobile only (skip if mouse device)
     if (event.pointerType === 'mouse') return;
     if (isDeleted.value) return;
@@ -259,6 +323,36 @@ const handleReply = () => {
     closeActionMenu();
 };
 
+const handleCopy = async () => {
+    const copied = await copyMessageText(props.message);
+    copyNotice.value = copied ? 'Copied' : 'Copy failed';
+    closeActionMenu();
+
+    clearTimeout(copyNoticeTimer);
+    copyNoticeTimer = setTimeout(() => {
+        copyNotice.value = '';
+    }, 1600);
+};
+
+const handleForward = () => {
+    emit('forward-message', props.message);
+    closeActionMenu();
+};
+
+const handleTogglePin = async () => {
+    closeActionMenu();
+
+    try {
+        await store.toggleMessagePin(props.message.id, !props.message.is_pinned);
+    } catch { /* keep the current state when the server rejects the change */ }
+};
+
+const handleSelect = () => {
+    emit('start-selection');
+    emit('select-message', props.message.id);
+    closeActionMenu();
+};
+
 const handleQuickReact = async (emoji) => {
     closeActionMenu();
     await store.toggleReaction(props.message.id, emoji);
@@ -270,6 +364,17 @@ const toggleEmojiPicker = () => {
         showActionMenu.value = false;
         announceMenuOpen();
     }
+};
+
+const openReactionPicker = () => {
+    showActionMenu.value = false;
+    showEmojiPicker.value = false;
+    pickerOpen.value = true;
+};
+
+const handlePickerReact = async (reaction) => {
+    pickerOpen.value = false;
+    await handleQuickReact(reaction.emoji);
 };
 
 const onClickOutside = (event) => {
@@ -285,7 +390,7 @@ const onClickOutside = (event) => {
 
 // ── Swipe-to-reply (touch only) ──
 const onTouchStart = (event) => {
-    if (isDeleted.value || editing.value) return;
+    if (props.selecting || isDeleted.value || editing.value) return;
     const touch = event.touches[0];
     swipeStartX = touch.clientX;
     swipeStartY = touch.clientY;
@@ -294,7 +399,7 @@ const onTouchStart = (event) => {
 };
 
 const onTouchMove = (event) => {
-    if (isDeleted.value || editing.value) return;
+    if (props.selecting || isDeleted.value || editing.value) return;
     const touch = event.touches[0];
     const dx = touch.clientX - swipeStartX;
     const dy = touch.clientY - swipeStartY;
@@ -323,6 +428,7 @@ const onTouchMove = (event) => {
 };
 
 const onTouchEnd = () => {
+    if (props.selecting) return;
     if (Math.abs(swipeOffsetX.value) >= SWIPE_THRESHOLD) {
         emit('reply', props.message);
     }
@@ -382,6 +488,7 @@ onMounted(() => {
 });
 onUnmounted(() => {
     cancelLongPress();
+    clearTimeout(copyNoticeTimer);
     revokePendingMediaPreviews();
     document.removeEventListener('pointerdown', onClickOutside);
     window.removeEventListener('chat:close-message-menus', onAnotherMenuOpened);
@@ -391,7 +498,9 @@ onUnmounted(() => {
 <template>
     <div
         class="relative group/msg w-full min-w-0"
-        :class="{ 'highlighted-message': highlighted }"
+        :class="{ 'highlighted-message': highlighted, 'is-selected': selected, 'is-selecting': selecting }"
+        :data-selection-toggle="selecting ? 'true' : null"
+        @click.capture="onSelectionClick"
         @pointerdown="onPointerDown"
         @pointerup="cancelLongPress"
         @pointerleave="cancelLongPress"
@@ -400,9 +509,32 @@ onUnmounted(() => {
         @touchmove.passive="onTouchMove"
         @touchend.passive="onTouchEnd"
     >
+        <!-- Selection marker. It sits at the row edge so it never covers the
+             bubble or the media the person is trying to pick. -->
+        <div
+            v-if="selecting && !system"
+            data-selection-marker
+            class="pointer-events-none absolute inset-y-0 z-10 flex items-center"
+            :class="mine ? 'right-0' : 'left-0'"
+        >
+            <span
+                class="flex h-5 w-5 items-center justify-center rounded-full border shadow-sm"
+                :class="selected ? 'border-primary bg-primary text-primary-content' : 'border-base-content/40 bg-base-100'"
+            >
+                <LucideIcons v-if="selected" name="check" class="h-3.5 w-3.5" />
+            </span>
+        </div>
+
+        <!-- Typed system events read as a quiet centred notice. -->
+        <div v-if="system" class="flex justify-center py-1">
+            <span class="max-w-[85%] rounded-full bg-base-300/80 px-3 py-1 text-center text-[11px] font-medium text-base-content/70">
+                {{ systemText }}
+            </span>
+        </div>
+
         <!-- Mobile long-press menu — reactions above, actions below. -->
         <div
-            v-if="showActionMenu"
+            v-if="!system && showActionMenu"
             class="fixed inset-0 z-30 md:hidden"
             aria-hidden="true"
             @pointerdown.stop
@@ -410,7 +542,7 @@ onUnmounted(() => {
         ></div>
 
         <div
-            v-if="showActionMenu"
+            v-if="!system && showActionMenu"
             :data-chat-message-menu="message.id"
             class="absolute z-40 flex flex-col gap-1 md:hidden"
             :class="mine ? 'right-4 bottom-full mb-1 items-end' : 'left-14 bottom-full mb-1 items-start'"
@@ -425,34 +557,58 @@ onUnmounted(() => {
                     class="text-lg hover:scale-125 transition-transform px-0.5"
                     @click="handleQuickReact(emoji)"
                 >{{ emoji }}</button>
+                <button
+                    type="button"
+                    class="ml-0.5 flex h-6 w-6 items-center justify-center rounded-full border border-base-300 text-base leading-none text-base-content/70 transition hover:bg-base-200"
+                    aria-label="More reactions"
+                    title="More reactions"
+                    @click.stop="openReactionPicker"
+                >+</button>
             </div>
 
-            <!-- Actions sit in a separate card below the reactions. -->
-            <div class="min-w-32 rounded-xl border border-base-300 bg-base-100 p-1 shadow-xl">
-                <button type="button" class="w-full rounded-lg px-2 py-1.5 text-left text-xs hover:bg-base-200 flex items-center gap-2" @click="handleReply">
-                    <LucideIcons name="reply" class="h-3.5 w-3.5" /> Reply
+            <!-- Actions sit in a separate card below the reactions. Mobile menus
+                 are icon grids: every action is a large tap target, not a long
+                 text list that pushes the bubble off-screen. -->
+            <div class="grid grid-cols-4 gap-1 rounded-xl border border-base-300 bg-base-100 p-1.5 shadow-xl">
+                <button type="button" class="flex flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] hover:bg-base-200" @click="handleReply">
+                    <LucideIcons name="reply" class="h-4 w-4" /> Reply
                 </button>
-                <button v-if="canEditMessage" type="button" class="w-full rounded-lg px-2 py-1.5 text-left text-xs hover:bg-base-200 flex items-center gap-2" @click="handleEdit">
-                    <LucideIcons name="pencil" class="h-3.5 w-3.5" /> Edit
+                <button type="button" class="flex flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] hover:bg-base-200" @click="handleCopy">
+                    <LucideIcons name="copy" class="h-4 w-4" /> Copy
                 </button>
-                <button v-if="canDeleteMessage" type="button" class="w-full rounded-lg px-2 py-1.5 text-left text-xs text-error hover:bg-base-200 flex items-center gap-2" @click="handleDelete">
-                    <LucideIcons name="trash-2" class="h-3.5 w-3.5" /> Delete
+                <button type="button" class="flex flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] hover:bg-base-200" @click="handleForward">
+                    <LucideIcons name="forward" class="h-4 w-4" /> Forward
+                </button>
+                <button type="button" class="flex flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] hover:bg-base-200" @click="handleTogglePin">
+                    <LucideIcons :name="message.is_pinned ? 'pin-off' : 'pin'" class="h-4 w-4" />
+                    {{ message.is_pinned ? 'Unpin' : 'Pin' }}
+                </button>
+                <button type="button" class="flex flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] hover:bg-base-200" @click="handleSelect">
+                    <LucideIcons name="square-check" class="h-4 w-4" /> Select
+                </button>
+                <button v-if="canEditMessage" type="button" class="flex flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] hover:bg-base-200" @click="handleEdit">
+                    <LucideIcons name="pencil" class="h-4 w-4" /> Edit
+                </button>
+                <button v-if="canDeleteMessage" type="button" class="flex flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] text-error hover:bg-base-200" @click="handleDelete">
+                    <LucideIcons name="trash-2" class="h-4 w-4" /> Delete
                 </button>
             </div>
         </div>
 
         <!-- Swipe wrapper for touch gestures -->
         <div
+            v-if="!system"
             :style="{ transform: `translateX(${swipeOffsetX}px)`, transition: isSwiping ? 'none' : 'transform 0.2s ease' }"
         >
             <!-- Chat bubble -->
             <div class="chat w-full" :class="mine ? 'chat-end' : 'chat-start'">
                 <div class="chat-image avatar">
-                    <div class="h-10 w-10 rounded-full" :class="props.showAvatar ? '' : 'opacity-0'">
+                    <div class="h-10 w-10 overflow-hidden rounded-xl" :class="props.showAvatar ? '' : 'opacity-0'">
                         <img
                             v-if="props.showAvatar"
                             :src="message.sender?.profile_picture_url || '/images/avatar/default.jpg'"
                             :alt="`${message.sender?.username || 'user'} avatar`"
+                            class="h-full w-full object-cover"
                         />
                     </div>
                 </div>
@@ -463,97 +619,163 @@ onUnmounted(() => {
                     </span>
                 </div>
 
-                <!-- Reply + Message bubbles wrapper (flex column to stack vertically) -->
-                <div class="flex w-full min-w-0 flex-col gap-1" :class="mine ? 'items-end' : 'items-start'">
-                    <!-- Reply preview above the message bubble (hidden if deleted) -->
-                    <MessageReply
-                        v-if="!isDeleted"
-                        :message="message"
-                        :mine="mine"
-                        @scroll-to-message="(id) => emit('scroll-to-message', id)"
-                    />
-
-                    <div v-if="showsBubble" class="chat-bubble relative items-center gap-1" :class="[
-                        isDeleted ? 'chat-bubble-ghost' : bubbleClass(mine),
-                        highlighted ? 'ring-2 ring-primary ring-offset-1 ring-offset-base-100' : '',
-                    ]">
-                        <!-- Desktop hover actions — beside the bubble -->
-                        <MessageActions
-                            :message-id="message.id"
-                            :is-deleted="isDeleted"
-                            :mine="mine"
-                            :can-manage-message="canManageMessage"
-                            :can-edit="canEditMessage"
-                            :can-delete="canDeleteMessage"
-                            :show-emoji-picker="showEmojiPicker"
-                            :show-action-menu="showActionMenu"
-                            :quick-emojis="QUICK_EMOJIS"
-                            @toggle-emoji-picker="toggleEmojiPicker"
-                            @react="handleQuickReact"
-                            @reply="handleReply"
-                            @toggle-action-menu="toggleActionMenu"
-                            @edit="handleEdit"
-                            @delete="handleDelete"
-                        />
-
-                        <!-- Inline editor -->
-                        <MessageEdit
-                            v-if="editing"
-                            :editing="editing"
-                            :edit-body="editBody"
-                            :saving-edit="savingEdit"
-                            :retained-media-items="retainedMediaItems"
-                            :pending-media-items="pendingMediaItems"
-                            :edit-error="editError"
-                            :edit-upload-progress="editUploadProgress"
-                            @update:edit-body="editBody = $event"
-                            @remove-existing-media="removeExistingMediaAt"
-                            @remove-pending-media="removePendingMediaAt"
-                            @pick-media="pickEditMedia"
-                            @save="submitInlineEdit"
-                            @cancel="cancelInlineEditor"
-                        />
-
-                        <!-- Normal message content -->
-                        <MessageContent
-                            v-else
+                <!-- Reply preview stays outside the anchor so the action bar
+                     lines up with the bubble/media, never with the quoted row. -->
+                <div class="flex w-full min-w-0" :class="mine ? 'justify-end' : 'justify-start'">
+                    <div
+                        class="relative flex min-w-0 max-w-full flex-col"
+                        :class="[
+                            mine ? 'items-end' : 'items-start',
+                            hasVoice ? 'w-[min(20rem,100%)]' : 'w-fit',
+                            showsBubble && hasAttachments ? 'gap-3' : 'gap-1',
+                        ]"
+                    >
+                        <!-- Reply preview above the message bubble (hidden if deleted) -->
+                        <MessageReply
+                            v-if="!isDeleted"
                             :message="message"
-                        />
-                    </div>
-
-                    <!-- Attachments: bleep cards, audio and galleries live outside
-                         the bubble so they fill the message column edge to edge. -->
-                    <div v-if="!isDeleted && !editing && hasAttachments" class="relative w-full max-w-[min(100%,24rem)]" :class="mine ? 'self-end' : 'self-start'">
-                        <MessageActions
-                            v-if="!showsBubble"
-                            :message-id="message.id"
-                            :is-deleted="isDeleted"
                             :mine="mine"
-                            :can-manage-message="canManageMessage"
-                            :can-edit="canEditMessage"
-                            :can-delete="canDeleteMessage"
-                            :show-emoji-picker="showEmojiPicker"
-                            :show-action-menu="showActionMenu"
-                            :quick-emojis="QUICK_EMOJIS"
-                            @toggle-emoji-picker="toggleEmojiPicker"
-                            @react="handleQuickReact"
-                            @reply="handleReply"
-                            @toggle-action-menu="toggleActionMenu"
-                            @edit="handleEdit"
-                            @delete="handleDelete"
+                            @scroll-to-message="(id) => emit('scroll-to-message', id)"
                         />
 
-                        <SharedBleepCard v-if="message.shared_bleep" :bleep="message.shared_bleep" :mine="mine" :class="showsBubble ? 'mt-1' : ''" />
+                        <!-- Pin and forward state sits above the bubble, out of
+                             the way of the content itself. -->
+                        <div
+                            v-if="message.is_pinned || message.is_forwarded"
+                            class="flex flex-wrap items-center gap-2 text-[11px] font-medium text-base-content/60"
+                        >
+                            <span v-if="message.is_pinned" data-message-pinned class="inline-flex items-center gap-1">
+                                <LucideIcons name="pin" class="h-3 w-3" />
+                                Pinned
+                            </span>
+                            <span v-if="message.is_forwarded" data-message-forwarded class="inline-flex items-center gap-1">
+                                <LucideIcons name="forward" class="h-3 w-3" />
+                                Forwarded
+                            </span>
+                        </div>
 
-                        <MessageMedia :message="message" filter="nonVoice" />
+                        <!-- Actions anchor to this shrink-wrapped column, so
+                             text, galleries, bleep cards, voice notes, audio and
+                             video all show the bar beside the content. -->
+                        <div
+                            class="chat-message-anchor relative flex min-w-0 max-w-full flex-col"
+                            :class="mine ? 'items-end' : 'items-start'"
+                        >
+                            <span
+                                v-if="copyNotice"
+                                class="pointer-events-none absolute -top-5 rounded-full bg-base-content/80 px-2 py-0.5 text-[10px] font-semibold text-base-100 shadow"
+                            >
+                                {{ copyNotice }}
+                            </span>
+
+                            <div v-if="showsBubble" class="chat-bubble relative max-w-full items-center gap-1" :class="[
+                                hasVoice ? 'chat-bubble-voice w-full' : 'w-fit',
+                                isDeleted ? 'chat-bubble-ghost' : bubbleClass(mine),
+                                selected ? 'ring-2 ring-primary ring-offset-1 ring-offset-base-100' : '',
+                                highlighted ? 'ring-2 ring-primary ring-offset-1 ring-offset-base-100' : '',
+                            ]">
+                                <!-- Inline editor -->
+                                <MessageEdit
+                                    v-if="editing"
+                                    :editing="editing"
+                                    :edit-body="editBody"
+                                    :saving-edit="savingEdit"
+                                    :retained-media-items="retainedMediaItems"
+                                    :pending-media-items="pendingMediaItems"
+                                    :edit-error="editError"
+                                    :edit-upload-progress="editUploadProgress"
+                                    @update:edit-body="editBody = $event"
+                                    @remove-existing-media="removeExistingMediaAt"
+                                    @remove-pending-media="removePendingMediaAt"
+                                    @pick-media="pickEditMedia"
+                                    @save="submitInlineEdit"
+                                    @cancel="cancelInlineEditor"
+                                />
+
+                                <!-- Normal message content -->
+                                <MessageContent
+                                    v-else
+                                    :message="message"
+                                    :mine="mine"
+                                />
+                            </div>
+
+                            <!-- Attachments stay outside the bubble so they can use
+                                 the message column; the column above shrink-wraps
+                                 them so actions sit directly beside the media. -->
+                            <div
+                                v-if="!isDeleted && !editing && hasAttachments"
+                                class="chat-media max-w-[14rem] sm:max-w-[min(100%,28rem)]"
+                            >
+                                <SharedBleepCard v-if="message.shared_bleep" :bleep="message.shared_bleep" :mine="mine" />
+
+                                <MessageMedia :message="message" filter="nonVoice" :mine="mine" />
+                            </div>
+
+                            <!-- One action bar for every message and media type. -->
+                            <MessageActions
+                                v-if="!isDeleted && !editing && !selecting"
+                                :message-id="message.id"
+                                :is-deleted="isDeleted"
+                                :is-pinned="Boolean(message.is_pinned)"
+                                :is-forwarded="Boolean(message.is_forwarded)"
+                                :mine="mine"
+                                :can-manage-message="canManageMessage"
+                                :can-edit="canEditMessage"
+                                :can-delete="canDeleteMessage"
+                                :show-emoji-picker="showEmojiPicker"
+                                :show-action-menu="showActionMenu"
+                                :quick-emojis="QUICK_EMOJIS"
+                                @toggle-emoji-picker="toggleEmojiPicker"
+                                @open-reaction-picker="openReactionPicker"
+                                @react="handleQuickReact"
+                                @reply="handleReply"
+                                @toggle-action-menu="toggleActionMenu"
+                                @edit="handleEdit"
+                                @delete="handleDelete"
+                                @copy="handleCopy"
+                                @forward="handleForward"
+                                @toggle-pin="handleTogglePin"
+                                @select="handleSelect"
+                            />
+                        </div>
+
+                        <!-- Reactions live under the bubble and lean away from
+                             the sender: right for others, left for your own. -->
+                        <div
+                            v-if="!isDeleted && !editing && !selecting"
+                            class="w-full"
+                            :class="mine ? 'flex justify-start' : 'flex justify-end'"
+                        >
+                            <MessageFooter
+                                :message="message"
+                                :mine="mine"
+                            />
+                        </div>
                     </div>
                 </div>
 
-                <div class="chat-footer mt-1 justify-end">
-                    <!-- Reactions (hidden for deleted messages) -->
-                    <MessageFooter
-                        v-if="!isDeleted"
+                <div
+                    class="chat-footer mt-1 flex w-full flex-wrap items-center gap-2"
+                    :class="mine ? 'justify-end' : 'justify-start'"
+                >
+                    <div class="flex flex-nowrap items-center gap-1">
+                        <time class="text-[11px] opacity-70 shrink-0">{{ messageTime }}</time>
+                        <span v-if="message.edited_at" class="text-[11px] opacity-50 shrink-0">|</span>
+                        <span v-if="message.edited_at" class="text-[11px] opacity-50 shrink-0">edited</span>
+                    </div>
+                </div>
+
+                <!-- The receipt always trails the newest message in the thread,
+                     never only the reader's own last bubble. -->
+                <div
+                    v-if="showSeenReceipt && !isDeleted"
+                    class="mt-1 flex w-full"
+                    :class="mine ? 'justify-end' : 'justify-start'"
+                >
+                    <MessageSeen
                         :message="message"
+                        :seen-avatars="seenAvatars"
                         :mine="mine"
                     />
                 </div>
@@ -570,7 +792,12 @@ onUnmounted(() => {
             <LucideIcons name="reply" class="h-5 w-5 text-primary" />
         </div>
 
-        <!-- Seen avatars (hidden for deleted messages) -->
-        <MessageSeen v-if="!isDeleted && preferences.showSeen" :message="message" :seen-avatars="seenAvatars" :mine="mine" />
+        <EmojiPickerModal
+            :open="pickerOpen"
+            title="Add a reaction"
+            :options="REACTION_OPTIONS"
+            @select="handlePickerReact"
+            @close="pickerOpen = false"
+        />
     </div>
 </template>

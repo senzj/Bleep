@@ -15,12 +15,15 @@ import { renderIcons } from '../utils.js';
 import { playback } from './playback.js';
 import { timeline } from './timeline.js';
 import { volume } from './volume.js';
+import { download } from './download.js';
 import { settings } from './settings.js';
 import { fullscreen } from './fullscreen.js';
 import { buffering } from './buffering.js';
+import { gestures } from './gestures.js';
 
 // Visual order, left to right. (The settings menu is absolutely positioned.)
-const CONTROLS = [playback, timeline, volume, settings, fullscreen, buffering];
+// `gestures` renders no HTML; it only binds input on the video surface.
+const CONTROLS = [playback, timeline, volume, download, settings, fullscreen, buffering, gestures];
 
 export function attachCustomVideoControls(video, { viewer = false } = {}) {
     if (video.dataset.customControls === '1') return;
@@ -31,12 +34,14 @@ export function attachCustomVideoControls(video, { viewer = false } = {}) {
     if (!host) return;
 
     video.dataset.customControls = '1';
+    video.tabIndex = 0;
     video.removeAttribute('controls');
 
     if (getComputedStyle(host).position === 'static') {
         host.classList.add('relative');
     }
     host.classList.add('group');
+    host.classList.add('bleep-video-shell');
 
     const bar = document.createElement('div');
     bar.className = `bleep-video-controls${viewer ? ' bleep-video-controls--viewer' : ''}`;
