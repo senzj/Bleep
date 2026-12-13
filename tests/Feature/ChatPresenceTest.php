@@ -19,6 +19,7 @@ it('uses a softer green for the presence dots in the chat list', function () {
     expect($nav)
         ->toContain('bg-emerald-400')
         ->toContain('ring-emerald-400/40')
+        ->toContain("? 'bg-emerald-400' : 'bg-gray-400'")
         ->not->toContain('bg-green-500');
 });
 

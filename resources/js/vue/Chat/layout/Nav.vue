@@ -404,7 +404,7 @@ const openOnlinePerson = (person) => {
 								<span
 									v-if="getConversationOnlineState(item.conversation) !== null"
 									class="border-base-100 absolute -right-0.5 -bottom-0.5 h-3.5 w-3.5 rounded-full border-2"
-									:class="getConversationOnlineState(item.conversation) ? 'bg-emerald-400' : 'bg-base-content/30'"
+									:class="getConversationOnlineState(item.conversation) ? 'bg-emerald-400' : 'bg-gray-400'"
 								/>
 							</template>
 						</div>
@@ -459,7 +459,7 @@ const openOnlinePerson = (person) => {
 							>
 							<span
 								class="border-base-100 absolute -right-0.5 -bottom-0.5 h-3.5 w-3.5 rounded-full border-2"
-								:class="getUserOnlineState(item.user) ? 'bg-emerald-400' : 'bg-base-content/30'"
+								:class="getUserOnlineState(item.user) ? 'bg-emerald-400' : 'bg-gray-400'"
 							/>
 						</div>
 						<div class="min-w-0">
