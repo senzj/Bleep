@@ -31,10 +31,18 @@ it('overlays reactions on the bubble and keeps the receipt below the clock', fun
     // Absolute positioning keeps reactions from adding a row that shifts the
     // bubble upward. Voice notes use their end edge; text leans away.
     expect($bubble)
-        ->toContain('absolute inset-x-0 bottom-0 z-20 flex translate-y-1/2')
+        ->toContain('absolute inset-x-0 bottom-0 z-20 flex translate-y-3/4')
         ->toContain(':class="hasVoice ? \'justify-end pr-1\' : (mine ? \'justify-start\' : \'justify-end\')"')
         ->toContain('class="chat-footer flex w-full flex-wrap items-center gap-2"')
-        ->toContain("hasVoice ? 'mt-4' : 'mt-1'");
+        ->toContain("hasVoice ? 'mt-5' : 'mt-1'");
+});
+
+it('paints the active reaction with flat colours instead of a tint', function () {
+    $footer = file_get_contents(resource_path('js/vue/Chat/components/messages/MessageFooter.vue'));
+
+    expect($footer)
+        ->toContain('border-primary bg-primary text-primary-content')
+        ->not->toContain('bg-primary/10');
 });
 
 it('uses the server reader list for the exact message', function () {

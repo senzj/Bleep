@@ -745,7 +745,7 @@ onUnmounted(() => {
                                  edge; text bubbles lean away from the sender. -->
                             <div
                                 v-if="!isDeleted && !editing && !selecting"
-                                class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex translate-y-1/2"
+                                class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex translate-y-3/4"
                                 :class="hasVoice ? 'justify-end pr-1' : (mine ? 'justify-start' : 'justify-end')"
                             >
                                 <div class="pointer-events-auto">
@@ -761,7 +761,7 @@ onUnmounted(() => {
 
                 <div
                     class="chat-footer flex w-full flex-wrap items-center gap-2"
-                    :class="[mine ? 'justify-end' : 'justify-start', hasVoice ? 'mt-4' : 'mt-1']"
+                    :class="[mine ? 'justify-end' : 'justify-start', hasVoice ? 'mt-5' : 'mt-1']"
                 >
                     <div class="flex flex-nowrap items-center gap-1">
                         <time class="text-[11px] opacity-70 shrink-0">{{ messageTime }}</time>
