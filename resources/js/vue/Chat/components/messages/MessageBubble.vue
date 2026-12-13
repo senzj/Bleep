@@ -738,26 +738,30 @@ onUnmounted(() => {
                                 @toggle-pin="handleTogglePin"
                                 @select="handleSelect"
                             />
-                        </div>
 
-                        <!-- Reactions live under the bubble and lean away from
-                             the sender: right for others, left for your own. -->
-                        <div
-                            v-if="!isDeleted && !editing && !selecting"
-                            class="w-full"
-                            :class="mine ? 'flex justify-start' : 'flex justify-end'"
-                        >
-                            <MessageFooter
-                                :message="message"
-                                :mine="mine"
-                            />
+                            <!-- Reactions overlay the bottom edge so a new
+                                 reaction never adds a row and pushes the
+                                 bubble upward. Voice notes settle on their end
+                                 edge; text bubbles lean away from the sender. -->
+                            <div
+                                v-if="!isDeleted && !editing && !selecting"
+                                class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex translate-y-1/2"
+                                :class="hasVoice ? 'justify-end pr-1' : (mine ? 'justify-start' : 'justify-end')"
+                            >
+                                <div class="pointer-events-auto">
+                                    <MessageFooter
+                                        :message="message"
+                                        :mine="mine"
+                                    />
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
 
                 <div
-                    class="chat-footer mt-1 flex w-full flex-wrap items-center gap-2"
-                    :class="mine ? 'justify-end' : 'justify-start'"
+                    class="chat-footer flex w-full flex-wrap items-center gap-2"
+                    :class="[mine ? 'justify-end' : 'justify-start', hasVoice ? 'mt-4' : 'mt-1']"
                 >
                     <div class="flex flex-nowrap items-center gap-1">
                         <time class="text-[11px] opacity-70 shrink-0">{{ messageTime }}</time>

@@ -81,7 +81,7 @@ class BleepController extends Controller
         $maxFileLabel = $this->formatFileSizeLimit($maxFileKb);
 
         $validated = $request->validate([
-            'message' => 'max:255|required_without_all:media,upload_ids',
+            'message' => 'max:'.Bleep::MAX_MESSAGE_LENGTH.'|required_without_all:media,upload_ids',
             'is_anonymous' => 'nullable|boolean',
             'is_nsfw' => 'nullable|boolean',
             'media' => 'nullable|array|max:9|required_without_all:message,upload_ids',
@@ -204,7 +204,7 @@ class BleepController extends Controller
         $maxFileLabel = $this->formatFileSizeLimit($maxFileKb);
 
         $validated = $request->validate([
-            'message' => 'nullable|string|max:255',
+            'message' => 'nullable|string|max:'.Bleep::MAX_MESSAGE_LENGTH,
             'is_anonymous' => 'nullable|boolean',
             'is_nsfw' => 'nullable|boolean',
             'media' => 'nullable|array|max:9',
@@ -218,7 +218,7 @@ class BleepController extends Controller
             'remove_media_ids' => 'nullable|array',
             'remove_media_ids.*' => 'nullable|integer',  // integers only, nulls filtered in JS
         ], [
-            'message.max' => 'Your bleep is too long! Keep it under 255 characters.',
+            'message.max' => 'Your bleep is too long! Keep it under '.Bleep::MAX_MESSAGE_LENGTH.' characters.',
             'media.max' => 'You can upload up to 9 files.',
             'media.*.mimes' => 'Only these file types are allowed: '.implode(', ', config('media.extensions', [])).'.',
             'media.*.uploaded' => 'One of the files could not be uploaded. It may be larger than the server accepts.',

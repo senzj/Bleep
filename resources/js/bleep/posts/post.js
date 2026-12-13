@@ -127,6 +127,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const mediaPreviewGrid = document.getElementById('bleep-media-preview');
     const messageTextarea  = document.querySelector('#bleep-form textarea[name="message"]');
 
+    // Live character count so the limit stays visible on small screens.
+    const charCount    = document.getElementById('bleep-char-count');
+    const messageLimit = Number(messageTextarea?.getAttribute('maxlength')) || 0;
+
+    function updateCharCount() {
+        if (!charCount || !messageTextarea) return;
+
+        const length = messageTextarea.value.length;
+        charCount.textContent = String(length);
+        charCount.classList.toggle('text-error', messageLimit > 0 && length >= messageLimit);
+    }
+
+    messageTextarea?.addEventListener('input', updateCharCount);
+    updateCharCount();
+
     // Icon button toggle state (anonymous + NSFW)
     const anonIconBtn  = document.getElementById('post-anonymous-icon');
     const anonCheckbox = document.getElementById('post-anonymous-toggle');
@@ -624,6 +639,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function clearComposer() {
         if (messageTextarea) messageTextarea.value = '';
+        updateCharCount();
         selectedFiles = [];
         syncFileInput();
         if (mediaPreviewGrid) {
@@ -746,6 +762,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Restore the composer exactly as it was before posting.
                 if (messageTextarea) messageTextarea.value = snapshot.message;
+                updateCharCount();
                 if (anonCheckbox) {
                     anonCheckbox.checked = snapshot.anonymous;
                     if (anonIconBtn) setIconState(anonIconBtn, snapshot.anonymous, ['bg-primary', 'text-white', 'shadow'], ['bg-transparent']);

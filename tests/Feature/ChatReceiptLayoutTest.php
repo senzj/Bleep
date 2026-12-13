@@ -9,7 +9,7 @@ it('shows the receipt on every sender\'s latest message', function () {
         ->not->toContain('latestOwnMessageId');
 });
 
-it('puts reactions under the bubble and the receipt below the clock', function () {
+it('overlays reactions on the bubble and keeps the receipt below the clock', function () {
     $bubble = file_get_contents(resource_path('js/vue/Chat/components/messages/MessageBubble.vue'));
 
     $anchorAt = strpos($bubble, 'chat-message-anchor');
@@ -22,15 +22,19 @@ it('puts reactions under the bubble and the receipt below the clock', function (
     expect($seenAt)->not->toBeFalse();
     expect($clockAt)->not->toBeFalse();
 
-    // Reactions trail the bubble, then the clock, and the receipt is last.
+    // Reactions sit in the anchored bubble block, then the clock, then the
+    // receipt.
     expect($reactionsAt)->toBeGreaterThan($anchorAt);
     expect($clockAt)->toBeGreaterThan($reactionsAt);
     expect($seenAt)->toBeGreaterThan($clockAt);
 
-    // The reaction row leans away from the sender's side.
+    // Absolute positioning keeps reactions from adding a row that shifts the
+    // bubble upward. Voice notes use their end edge; text leans away.
     expect($bubble)
-        ->toContain(':class="mine ? \'flex justify-start\' : \'flex justify-end\'"')
-        ->toContain('class="chat-footer mt-1 flex w-full flex-wrap items-center');
+        ->toContain('absolute inset-x-0 bottom-0 z-20 flex translate-y-1/2')
+        ->toContain(':class="hasVoice ? \'justify-end pr-1\' : (mine ? \'justify-start\' : \'justify-end\')"')
+        ->toContain('class="chat-footer flex w-full flex-wrap items-center gap-2"')
+        ->toContain("hasVoice ? 'mt-4' : 'mt-1'");
 });
 
 it('uses the server reader list for the exact message', function () {

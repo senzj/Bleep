@@ -25,6 +25,44 @@ it('allows authenticated users to create a bleep', function () {
     ]);
 });
 
+it('accepts poetry-length bleeps up to the extended limit', function () {
+    $user = User::factory()->create();
+    $message = substr(
+        str_repeat('A long line of poetry. ', 40),
+        0,
+        Bleep::MAX_MESSAGE_LENGTH,
+    );
+
+    $this->actingAs($user)
+        ->postJson('/bleeps', ['message' => $message])
+        ->assertOk()
+        ->assertJsonPath('success', true);
+
+    $this->assertDatabaseHas('bleeps', [
+        'user_id' => $user->id,
+        'message' => $message,
+    ]);
+});
+
+it('rejects bleeps longer than the extended limit', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->postJson('/bleeps', ['message' => str_repeat('a', Bleep::MAX_MESSAGE_LENGTH + 1)])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('message');
+});
+
+it('shows the bleep character limit in the composer', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get('/')
+        ->assertOk()
+        ->assertSee('id="bleep-char-count"', false)
+        ->assertSee('/'.Bleep::MAX_MESSAGE_LENGTH, false);
+});
+
 it('returns the rendered card and undo url for ajax posts', function () {
     $user = User::factory()->create();
 

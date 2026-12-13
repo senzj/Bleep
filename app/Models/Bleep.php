@@ -15,6 +15,12 @@ class Bleep extends Model
 {
     use HasAnonymousName, HasFactory, SoftDeletes;
 
+    /**
+     * Long-form posts (poetry, essays) get three times the original 255
+     * character limit. The composer, edit modal and validation share this.
+     */
+    public const MAX_MESSAGE_LENGTH = 765;
+
     protected $fillable = [
         'user_id',
         'message',

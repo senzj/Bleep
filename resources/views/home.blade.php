@@ -92,8 +92,15 @@
                                         placeholder="What's on your mind? Share them with a bleep!"
                                         class="textarea textarea-bordered rounded-lg w-full resize-none placeholder:text-lg @error('message') textarea-error @enderror"
                                         rows="2"
-                                        maxlength="255"
+                                        maxlength="{{ \App\Models\Bleep::MAX_MESSAGE_LENGTH }}"
                                     ></textarea>
+
+                                    {{-- Keep the limit visible on phones, where
+                                         the composer otherwise gives no clue
+                                         when a longer post is near the cap. --}}
+                                    <div class="mt-1 flex justify-end text-xs text-base-content/50" aria-live="polite">
+                                        <span><span id="bleep-char-count">0</span>/{{ \App\Models\Bleep::MAX_MESSAGE_LENGTH }}</span>
+                                    </div>
                                 </div>
 
                                 {{-- hidden media input (single trigger button will open this) --}}

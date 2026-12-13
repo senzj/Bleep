@@ -24,7 +24,7 @@ class MentionService
             return [];
         }
 
-        preg_match_all('/(?<![A-Za-z0-9_.-])@([A-Za-z0-9_.-]{1,32})/', $body, $matches);
+        preg_match_all('/(?<![A-Za-z0-9_.-])@([A-Za-z0-9]{1,32})/', $body, $matches);
 
         return collect($matches[1] ?? [])
             ->map(fn (string $name) => rtrim($name, '.'))

@@ -34,11 +34,11 @@
                         id="edit-bleep-message"
                         class="textarea textarea-bordered w-full resize-none"
                         rows="3"
-                        maxlength="255"
+                        maxlength="{{ \App\Models\Bleep::MAX_MESSAGE_LENGTH }}"
                         placeholder="What's on your mind?"
                     ></textarea>
                     <div class="text-xs text-base-content/40 text-right mt-1">
-                        <span id="edit-char-count">0</span>/255
+                        <span id="edit-char-count">0</span>/{{ \App\Models\Bleep::MAX_MESSAGE_LENGTH }}
                     </div>
                 </div>
 
