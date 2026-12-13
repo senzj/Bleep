@@ -13,6 +13,8 @@ const props = defineProps({
     },
 });
 
+const emit = defineEmits(['open-details']);
+
 const store = useMessageStore();
 
 const groupedReactions = computed(() => {
@@ -44,11 +46,13 @@ const groupedReactions = computed(() => {
             v-for="group in groupedReactions"
             :key="group.emoji"
             type="button"
-            class="inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-xs transition duration-150 active:scale-95"
+            class="inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-xs shadow-sm transition duration-150 active:scale-95"
             :class="group.userReacted
                 ? 'border-primary bg-primary text-primary-content'
-                : 'border-base-300 bg-base-100 hover:bg-base-200'"
-            @click="store.toggleReaction(message.id, group.emoji)"
+                : 'border-base-content/20 bg-base-100 text-base-content hover:bg-base-200'"
+            :aria-label="`${group.count} ${group.emoji} reaction${group.count === 1 ? '' : 's'}`"
+            title="See who reacted"
+            @click="emit('open-details', group.emoji)"
         >
             <span>{{ group.emoji }}</span>
             <span class="text-xs font-medium">{{ group.count }}</span>

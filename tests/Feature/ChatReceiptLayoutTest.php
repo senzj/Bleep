@@ -28,13 +28,11 @@ it('overlays reactions on the bubble and keeps the receipt below the clock', fun
     expect($clockAt)->toBeGreaterThan($reactionsAt);
     expect($seenAt)->toBeGreaterThan($clockAt);
 
-    // Absolute positioning keeps reactions from adding a row that shifts the
-    // bubble upward. Voice notes use their end edge; text leans away.
+    // Pills trail every message and hang below the bubble. The clock only
+    // makes room when a reaction is actually present.
     expect($bubble)
-        ->toContain('absolute inset-x-0 bottom-0 z-20 flex translate-y-3/4')
-        ->toContain(':class="hasVoice ? \'justify-end pr-1\' : (mine ? \'justify-start\' : \'justify-end\')"')
-        ->toContain('class="chat-footer flex w-full flex-wrap items-center gap-2"')
-        ->toContain("hasVoice ? 'mt-5' : 'mt-1'");
+        ->toContain('absolute inset-x-0 bottom-0 z-20 flex translate-y-[85%] justify-end pr-1')
+        ->toContain('hasReactions ? \'mt-6\' : \'mt-1\'');
 });
 
 it('paints the active reaction with flat colours instead of a tint', function () {

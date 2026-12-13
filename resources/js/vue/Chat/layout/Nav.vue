@@ -288,8 +288,8 @@ const openOnlinePerson = (person) => {
 					<h3 id="chat-online-heading" class="text-base-content/50 text-[11px] font-semibold uppercase tracking-wider">
 						Online now
 					</h3>
-					<span class="text-success inline-flex items-center gap-1 text-[11px] font-semibold">
-						<span class="h-1.5 w-1.5 rounded-full bg-green-500"></span>
+					<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+						<span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
 						{{ onlinePeople.length }}
 					</span>
 				</div>
@@ -306,9 +306,9 @@ const openOnlinePerson = (person) => {
 							<img
 								:src="person.profile_picture_url || '/images/avatar/default.jpg'"
 								:alt="`${person.username} avatar`"
-								class="h-12 w-12 rounded-full object-cover ring-2 ring-green-500/30"
+								class="h-12 w-12 rounded-full object-cover ring-2 ring-emerald-400/40"
 							>
-							<span class="border-base-100 absolute -right-0.5 -bottom-0.5 h-3.5 w-3.5 rounded-full border-2 bg-green-500"></span>
+							<span class="border-base-100 absolute -right-0.5 -bottom-0.5 h-3.5 w-3.5 rounded-full border-2 bg-emerald-400"></span>
 						</span>
 						<span class="text-base-content/80 w-full truncate text-[11px] font-medium">
 							{{ displayName(person, person.username) }}
@@ -404,7 +404,7 @@ const openOnlinePerson = (person) => {
 								<span
 									v-if="getConversationOnlineState(item.conversation) !== null"
 									class="border-base-100 absolute -right-0.5 -bottom-0.5 h-3.5 w-3.5 rounded-full border-2"
-									:class="getConversationOnlineState(item.conversation) ? 'bg-green-500' : 'bg-gray-400'"
+									:class="getConversationOnlineState(item.conversation) ? 'bg-emerald-400' : 'bg-base-content/30'"
 								/>
 							</template>
 						</div>
@@ -459,7 +459,7 @@ const openOnlinePerson = (person) => {
 							>
 							<span
 								class="border-base-100 absolute -right-0.5 -bottom-0.5 h-3.5 w-3.5 rounded-full border-2"
-								:class="getUserOnlineState(item.user) ? 'bg-green-500' : 'bg-gray-400'"
+								:class="getUserOnlineState(item.user) ? 'bg-emerald-400' : 'bg-base-content/30'"
 							/>
 						</div>
 						<div class="min-w-0">

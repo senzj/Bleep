@@ -1322,6 +1322,40 @@ const sendTyping = () => {
     });
 };
 
+// ── Presence fallback ──
+// Reverb carries live presence, but when the socket never connects (blocked
+// host, certificate trouble, server restart) the snapshot from
+// /chat/conversations is the only source of is_online and last_seen_at.
+// Refresh that snapshot on load and on a slow timer while the socket is down.
+let presenceFallbackTimer = null;
+
+const hasLivePresence = () => {
+    const connection = window.Echo?.connector?.pusher?.connection;
+
+    return Boolean(connection && connection.state === 'connected');
+};
+
+const refreshPresenceSnapshot = () => {
+    fetchConversations({ silent: true }).catch(() => {});
+};
+
+const startPresenceFallback = () => {
+    if (presenceFallbackTimer) return;
+
+    window.setTimeout(() => {
+        if (!hasLivePresence()) refreshPresenceSnapshot();
+    }, 5000);
+
+    presenceFallbackTimer = window.setInterval(() => {
+        if (document.hidden || hasLivePresence()) return;
+        refreshPresenceSnapshot();
+    }, 45000);
+
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !hasLivePresence()) refreshPresenceSnapshot();
+    });
+};
+
 const init = async ({ currentUserId, currentUsername, sendSound, receiveSound }) => {
     if (state.initialized) return;
 
@@ -1346,6 +1380,8 @@ const init = async ({ currentUserId, currentUsername, sendSound, receiveSound })
 
     soundConfig.sendSound = sendSound || null;
     soundConfig.receiveSound = receiveSound || null;
+
+    startPresenceFallback();
 
     if (window.Echo && !state.userChannelRef) {
         state.userChannelRef = window.Echo.private(`App.Models.User.${state.currentUserId}`);

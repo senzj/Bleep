@@ -92,21 +92,32 @@ const formatActiveAgo = (isoString) => {
 	if (Number.isNaN(lastActive)) return 'Offline';
 
 	const diffSeconds = Math.max(0, Math.floor((Date.now() - lastActive) / 1000));
-	if (diffSeconds < 60) return 'Active just now';
+	if (diffSeconds < 60) return 'Just now';
 
 	const diffMinutes = Math.floor(diffSeconds / 60);
-	if (diffMinutes < 60) return `Active ${diffMinutes}m ago`;
+	if (diffMinutes < 60) return `${diffMinutes}m ago`;
 
 	const diffHours = Math.floor(diffMinutes / 60);
-	if (diffHours < 24) return `Active ${diffHours}h ago`;
+	if (diffHours < 24) return `${diffHours}h ago`;
 
 	const diffDays = Math.floor(diffHours / 24);
-	if (diffDays < 7) return `Active ${diffDays}d ago`;
+	if (diffDays < 7) return `${diffDays}d ago`;
 
-	// Past a week the exact moment matters more than "12w ago".
-	const date = new Date(lastActive);
-	return `Last seen ${date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}`;
+	// Anything older than a week reads as one bucket so the label never turns
+	// into an awkward "31d ago".
+	return '7d+';
 };
+
+const isOtherParticipantOnline = computed(() => {
+	const conversation = store.activeConversation.value;
+	if (!conversation || conversation.is_group) return false;
+
+	const otherParticipant = getOtherParticipant(conversation);
+	if (!otherParticipant) return false;
+
+	const isPresenceOnline = store.onlineUsers.value.some((user) => Number(user.id) === Number(otherParticipant.id));
+	return isPresenceOnline || Boolean(otherParticipant.is_online);
+});
 
 const headerStatusText = computed(() => {
 	const conversation = store.activeConversation.value;
@@ -119,10 +130,7 @@ const headerStatusText = computed(() => {
 	const otherParticipant = getOtherParticipant(conversation);
 	if (!otherParticipant) return 'Offline';
 
-	const isPresenceOnline = store.onlineUsers.value.some((user) => Number(user.id) === Number(otherParticipant.id));
-	const isSessionOnline = Boolean(otherParticipant.is_online);
-	const isOnlineNow = isPresenceOnline || isSessionOnline;
-	if (isOnlineNow) return 'Online';
+	if (isOtherParticipantOnline.value) return 'Online';
 
 	return formatActiveAgo(otherParticipant.last_seen_at || otherParticipant.last_read_at);
 });
@@ -137,16 +145,7 @@ const headerTitle = computed(() => {
 	return displayName(otherParticipant, conversation.title) || 'Conversation';
 });
 
-const showOnlineIndicator = computed(() => {
-	const conversation = store.activeConversation.value;
-	if (!conversation || conversation.is_group) return false;
-
-	const otherParticipant = getOtherParticipant(conversation);
-	if (!otherParticipant) return false;
-
-	const isPresenceOnline = store.onlineUsers.value.some((user) => Number(user.id) === Number(otherParticipant.id));
-	return isPresenceOnline || Boolean(otherParticipant.is_online);
-});
+const showOnlineIndicator = computed(() => isOtherParticipantOnline.value);
 
 const activeConversationMeta = computed(() => {
 	const conversationId = Number(store.state.activeConversationId || 0);
@@ -324,8 +323,7 @@ watch(() => store.state.activeConversationId, () => {
 					>
 					<span
 						v-if="showOnlineIndicator"
-						class="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-base-100"
-						:class="showOnlineIndicator ? 'bg-green-500' : 'bg-gray-500'"
+						class="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-base-100 bg-emerald-400"
 					></span>
 				</div>
 
@@ -342,7 +340,18 @@ watch(() => store.state.activeConversationId, () => {
 						<h3 class="font-semibold">
 							{{ headerTitle }}
 						</h3>
-						<p class="text-base-content/70 text-xs">
+						<p
+							class="mt-0.5 inline-flex w-fit items-center gap-1 rounded-full px-1.5 py-0.5 text-xs font-medium"
+							:class="showOnlineIndicator
+								? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+								: 'bg-base-200/70 text-base-content/60'"
+							data-chat-presence
+						>
+							<span
+								v-if="showOnlineIndicator"
+								class="h-1.5 w-1.5 rounded-full bg-emerald-400"
+								aria-hidden="true"
+							></span>
 							{{ headerStatusText }}
 						</p>
 					</template>

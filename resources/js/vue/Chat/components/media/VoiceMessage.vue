@@ -223,7 +223,9 @@ onUnmounted(() => {
 				v-for="(height, index) in waveformBars"
 				:key="index"
 				class="w-0.75 shrink-0 rounded-full transition-colors duration-150"
-				:class="index < progress * waveformBars.length ? 'is-played bg-current' : 'bg-current/25'"
+				:class="index < progress * waveformBars.length
+					? 'is-played bg-current'
+					: (unheard ? 'bg-red-600' : 'bg-base-content/25')"
 				:style="{ height: `${height}%` }"
 			></span>
 		</div>
@@ -235,7 +237,7 @@ onUnmounted(() => {
 		<span
 			v-if="unheard"
 			data-voice-unheard
-			class="size-2.5 shrink-0 rounded-full bg-error"
+			class="size-2.5 shrink-0 rounded-full bg-red-600"
 			aria-label="Unheard voice message"
 		></span>
 

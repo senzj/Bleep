@@ -11,6 +11,7 @@ import MessageSeen from './MessageSeen.vue';
 import { useMessageStore } from '../../store/useMessageStore';
 import { useChatPreferences } from '../../composables/useChatPreferences';
 import MessageFooter from './MessageFooter.vue';
+import ReactionDetailsModal from './ReactionDetailsModal.vue';
 import EmojiPickerModal from '../../../components/EmojiPickerModal.vue';
 import { REACTION_OPTIONS } from '../../../components/reactionOptions';
 import { copyMessageText } from '../../composables/messageClipboard';
@@ -355,6 +356,20 @@ const handleSelect = () => {
 
 const handleQuickReact = async (emoji) => {
     closeActionMenu();
+    await store.toggleReaction(props.message.id, emoji);
+};
+
+const reactionDetailsOpen = ref(false);
+
+const hasReactions = computed(() => (
+    Array.isArray(props.message.reactions) && props.message.reactions.length > 0
+));
+
+const openReactionDetails = () => {
+    reactionDetailsOpen.value = true;
+};
+
+const removeReaction = async (emoji) => {
     await store.toggleReaction(props.message.id, emoji);
 };
 
@@ -741,17 +756,17 @@ onUnmounted(() => {
 
                             <!-- Reactions overlay the bottom edge so a new
                                  reaction never adds a row and pushes the
-                                 bubble upward. Voice notes settle on their end
-                                 edge; text bubbles lean away from the sender. -->
+                                 bubble upward. They always trail the message so
+                                 the counts read in the same place every time. -->
                             <div
                                 v-if="!isDeleted && !editing && !selecting"
-                                class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex translate-y-3/4"
-                                :class="hasVoice ? 'justify-end pr-1' : (mine ? 'justify-start' : 'justify-end')"
+                                class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex translate-y-[85%] justify-end pr-1"
                             >
                                 <div class="pointer-events-auto">
                                     <MessageFooter
                                         :message="message"
                                         :mine="mine"
+                                        @open-details="openReactionDetails"
                                     />
                                 </div>
                             </div>
@@ -761,7 +776,7 @@ onUnmounted(() => {
 
                 <div
                     class="chat-footer flex w-full flex-wrap items-center gap-2"
-                    :class="[mine ? 'justify-end' : 'justify-start', hasVoice ? 'mt-5' : 'mt-1']"
+                    :class="[mine ? 'justify-end' : 'justify-start', hasReactions ? 'mt-6' : 'mt-1']"
                 >
                     <div class="flex flex-nowrap items-center gap-1">
                         <time class="text-[11px] opacity-70 shrink-0">{{ messageTime }}</time>
@@ -802,6 +817,13 @@ onUnmounted(() => {
             :options="REACTION_OPTIONS"
             @select="handlePickerReact"
             @close="pickerOpen = false"
+        />
+
+        <ReactionDetailsModal
+            :open="reactionDetailsOpen"
+            :message="message"
+            @close="reactionDetailsOpen = false"
+            @remove="removeReaction"
         />
     </div>
 </template>

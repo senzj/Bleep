@@ -26,8 +26,17 @@ it('draws thicker waveform bars so progress is easy to see', function () {
 
     expect($voice)
         ->toContain('w-0.75')
-        ->toContain('bg-current/25')
+        ->toContain('bg-base-content/25')
         ->toContain('const barCount = 32');
+});
+
+it('tints unheard waveforms and returns them to grey once heard', function () {
+    $voice = file_get_contents(resource_path('js/vue/Chat/components/media/VoiceMessage.vue'));
+
+    expect($voice)
+        ->toContain("unheard ? 'bg-red-600' : 'bg-base-content/25'")
+        ->toContain('data-voice-unheard')
+        ->toContain('markHeard');
 });
 
 it('spans the bubble and centres a taller waveform', function () {
@@ -65,7 +74,7 @@ it('fills the waveform with progress and replays from the start', function () {
 
     expect($voice)
         ->not->toContain('const hasPlayed')
-        ->toContain("index < progress * waveformBars.length ? 'is-played bg-current'")
+        ->toContain("? 'is-played bg-current'")
         ->toContain('audio.ended')
         ->toContain('audio.currentTime = 0');
 });
