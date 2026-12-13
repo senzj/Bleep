@@ -26,5 +26,6 @@ if (root) {
         },
         nameChangesLeft: Number(root.dataset.nameChangesLeft || 0),
         nameCooldown: Number(root.dataset.nameCooldown || 0),
+        maxContentLength: Number(root.dataset.maxContentLength || 5000),
     }).mount(root);
 }

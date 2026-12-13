@@ -28,7 +28,7 @@ it('allows authenticated users to create a bleep', function () {
 it('accepts poetry-length bleeps up to the extended limit', function () {
     $user = User::factory()->create();
     $message = substr(
-        str_repeat('A long line of poetry. ', 40),
+        str_repeat('A long line of poetry. ', 250),
         0,
         Bleep::MAX_MESSAGE_LENGTH,
     );

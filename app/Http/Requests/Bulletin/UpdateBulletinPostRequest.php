@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Bulletin;
 
+use App\Models\BulletinPost;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -89,7 +90,7 @@ class UpdateBulletinPostRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'content' => ['required', 'string', 'max:2000'],
+            'content' => ['required', 'string', 'max:'.BulletinPost::MAX_CONTENT_LENGTH],
             'link_url' => ['nullable', 'string', 'max:2048', 'url:http,https'],
             'media' => [
                 'nullable',
@@ -113,7 +114,7 @@ class UpdateBulletinPostRequest extends FormRequest
     {
         return [
             'content.required' => 'Write something on your note first.',
-            'content.max' => 'Notes can be at most 2,000 characters.',
+            'content.max' => 'Notes can be at most '.number_format(BulletinPost::MAX_CONTENT_LENGTH).' characters.',
             'link_url.url' => 'The link must be a full http or https URL.',
             'media.file' => 'The attachment could not be uploaded. Please try again.',
             'media.max' => 'Attachments must be 50MB or smaller.',

@@ -17,6 +17,11 @@ class BulletinPost extends Model
     use HasFactory;
 
     /**
+     * Longest note the composer and the API accept.
+     */
+    public const MAX_CONTENT_LENGTH = 5000;
+
+    /**
      * The internal id and visitor hash must never reach a public response.
      *
      * @var list<string>

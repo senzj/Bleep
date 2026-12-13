@@ -6,6 +6,7 @@ import { filesFromDrop } from '../../media/drag-drop';
 const props = defineProps({
     note: { type: Object, required: true },
     endpoint: { type: String, required: true },
+    maxContentLength: { type: Number, default: 5000 },
 });
 
 const emit = defineEmits(['close', 'updated']);
@@ -89,10 +90,12 @@ const paperStyle = computed(() => ({
     '--paper-ink': inkForColor(paperColor.value),
 }));
 
-const remaining = computed(() => 2000 - content.value.length);
+const remaining = computed(() => props.maxContentLength - content.value.length);
+
+const maxContentLabel = computed(() => props.maxContentLength.toLocaleString());
 
 const canSubmit = computed(
-    () => content.value.trim().length > 0 && content.value.length <= 2000 && !submitting.value
+    () => content.value.trim().length > 0 && content.value.length <= props.maxContentLength && !submitting.value
 );
 
 const currentMediaKind = computed(() => mediaKind.value ?? existingMediaKind.value);
@@ -416,7 +419,7 @@ onBeforeUnmount(() => {
                     v-model="content"
                     class="textarea textarea-bordered w-full resize-none bg-base-100 text-base leading-snug"
                     rows="4"
-                    maxlength="2000"
+                    :maxlength="maxContentLength"
                     required
                     :aria-invalid="Boolean(fieldError('content'))"
                     @keydown.ctrl.enter.prevent="submit"
@@ -424,12 +427,12 @@ onBeforeUnmount(() => {
                 ></textarea>
 
                 <div class="flex items-center justify-between gap-2 text-xs opacity-70">
-                    <span>2,000 characters max</span>
+                    <span>{{ maxContentLabel }} characters max</span>
                     <span
                         class="tabular-nums font-semibold"
                         :class="{ 'text-error': remaining < 100 }"
                     >
-                        {{ content.length.toLocaleString() }} / 2,000
+                        {{ content.length.toLocaleString() }} / {{ maxContentLabel }}
                     </span>
                 </div>
 

@@ -16,6 +16,7 @@
         data-endpoint-identity="{{ route('bulletin.identity.store') }}"
         data-name-changes-left="{{ $nameChangesLeft }}"
         data-name-cooldown="{{ $nameCooldown }}"
+        data-max-content-length="{{ \App\Models\BulletinPost::MAX_CONTENT_LENGTH }}"
     ></div>
 
     <noscript>

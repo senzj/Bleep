@@ -27,6 +27,7 @@ const props = defineProps({
     nameChangesLeft: { type: Number, default: 0 },
     nameCooldown: { type: Number, default: 0 },
     homeUrl: { type: String, default: '/' },
+    maxContentLength: { type: Number, default: 5000 },
     endpoints: {
         type: Object,
         required: true,
@@ -786,6 +787,7 @@ watch(layout, () => {
                             :name-changes-left="nameState.left"
                             :name-cooldown="nameState.cooldown"
                             :store-url="endpoints.store"
+                            :max-content-length="maxContentLength"
                             @created="onCreated"
                             @identity-changed="onIdentityChanged"
                         />
@@ -901,6 +903,7 @@ watch(layout, () => {
                     :name-changes-left="nameState.left"
                     :name-cooldown="nameState.cooldown"
                     :store-url="endpoints.store"
+                    :max-content-length="maxContentLength"
                     @created="onCreated"
                     @identity-changed="onIdentityChanged"
                     @cancel="showMobileComposer = false"
@@ -929,6 +932,7 @@ watch(layout, () => {
             v-if="editingNote"
             :note="editingNote"
             :endpoint="`${endpoints.posts}/${editingNote.id}`"
+            :max-content-length="maxContentLength"
             @close="editingNoteId = null"
             @updated="onUpdated"
         />

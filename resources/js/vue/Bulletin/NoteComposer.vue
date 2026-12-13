@@ -10,6 +10,7 @@ const props = defineProps({
     nameChangesLeft: { type: Number, default: 0 },
     nameCooldown: { type: Number, default: 0 },
     storeUrl: { type: String, required: true },
+    maxContentLength: { type: Number, default: 5000 },
     variant: { type: String, default: 'board' },
 });
 
@@ -211,10 +212,12 @@ const paperStyle = computed(() => ({
     '--paper-ink': inkForColor(paperColor.value),
 }));
 
-const remaining = computed(() => 2000 - content.value.length);
+const remaining = computed(() => props.maxContentLength - content.value.length);
+
+const maxContentLabel = computed(() => props.maxContentLength.toLocaleString());
 
 const canSubmit = computed(
-    () => content.value.trim().length > 0 && content.value.length <= 2000 && !submitting.value
+    () => content.value.trim().length > 0 && content.value.length <= props.maxContentLength && !submitting.value
 );
 
 const mediaLabel = computed(() => {
@@ -568,7 +571,7 @@ onBeforeUnmount(() => {
                     class="textarea textarea-bordered w-full min-w-0 resize-none bg-base-100 text-base leading-snug"
                     name="content"
                     rows="2"
-                    maxlength="2000"
+                    :maxlength="maxContentLength"
                     required
                     placeholder="What do you want to pin to the board?"
                     aria-describedby="bulletin-content-help"
@@ -581,9 +584,9 @@ onBeforeUnmount(() => {
                     id="bulletin-content-help"
                     class="mt-1 flex items-center justify-between gap-2 text-xs opacity-70"
                 >
-                    <span>2,000 characters max</span>
+                    <span>{{ maxContentLabel }} characters max</span>
                     <span class="tabular-nums font-semibold" :class="{ 'text-error': remaining < 100 }">
-                        {{ content.length.toLocaleString() }} / 2,000
+                        {{ content.length.toLocaleString() }} / {{ maxContentLabel }}
                     </span>
                 </div>
             </div>

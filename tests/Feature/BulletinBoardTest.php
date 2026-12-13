@@ -52,6 +52,7 @@ it('hydrates the board with the public json payload and endpoints', function () 
         ->assertSee('id="bulletin-board"', false)
         ->assertSee('data-endpoint-posts="'.route('bulletin.posts.index').'"', false)
         ->assertSee('data-endpoint-store="'.route('bulletin.posts.store').'"', false)
+        ->assertSee('data-max-content-length="'.BulletinPost::MAX_CONTENT_LENGTH.'"', false)
         ->assertSee('&quot;id&quot;:&quot;'.$post->public_id.'&quot;', false)
         ->assertSee('&quot;width&quot;:2', false)
         ->assertSee('&quot;color&quot;:&quot;#bbf7d0&quot;', false)
@@ -144,7 +145,7 @@ it('validates note content, size, and URLs', function (array $payload, array $er
         ['content'],
     ],
     'content too long' => [
-        ['content' => str_repeat('a', 2001), 'size' => '1x1'],
+        ['content' => str_repeat('a', BulletinPost::MAX_CONTENT_LENGTH + 1), 'size' => '1x1'],
         ['content'],
     ],
     'invalid size' => [
@@ -220,18 +221,29 @@ it('leaves the paper texture empty when the visitor does not pick one', function
     expect(BulletinPost::sole()->paper_texture)->toBeNull();
 });
 
-it('accepts exactly 2000 characters and valid http urls', function () {
+it('accepts a note at the character limit and valid http urls', function () {
+    $limit = BulletinPost::MAX_CONTENT_LENGTH;
+
     $this->postJson('/bulletin/posts', bulletinPayload([
-        'content' => str_repeat('a', 2000),
+        'content' => str_repeat('a', $limit),
         'link_url' => 'https://example.com/a-link',
         'image_url' => 'https://example.com/image.jpg',
     ]))->assertCreated();
 
     $post = BulletinPost::sole();
 
-    expect(strlen($post->content))->toBe(2000)
+    expect(strlen($post->content))->toBe($limit)
         ->and($post->link_url)->toBe('https://example.com/a-link')
         ->and($post->image_url)->toBe('https://example.com/image.jpg');
+});
+
+it('rejects notes beyond the character limit', function () {
+    $this->postJson('/bulletin/posts', bulletinPayload([
+        'content' => str_repeat('a', BulletinPost::MAX_CONTENT_LENGTH + 1),
+    ]))->assertUnprocessable()
+        ->assertJsonValidationErrors('content');
+
+    expect(BulletinPost::count())->toBe(0);
 });
 
 it('stores an uploaded image and exposes a public media url', function () {
