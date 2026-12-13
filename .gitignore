@@ -26,3 +26,4 @@ Thumbs.db
 
 /.omo
 /storage/app/geoip/*.mmdb
+/docs/*
