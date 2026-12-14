@@ -137,7 +137,7 @@ jobs:
           set ftp:passive-mode on
           set net:max-retries 3
           set cmd:fail-exit true
-          mirror -R --transfer-all --delete --verbose public/build /htdocs/public/build
+          mirror -R --transfer-all --delete --no-perms --verbose public/build /htdocs/public/build
           rm -r -f /htdocs/.git
           bye
           EOF
