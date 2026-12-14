@@ -179,10 +179,10 @@ const openShareModal = (bleepId) => {
     };
 
     const updateShareCounts = (id, shares) => {
-        document.querySelectorAll(`.share-count[data-bleep-id="${id}"]`).forEach((el) => {
+        document.querySelectorAll(`[data-bleep-share="count"][data-bleep-id="${id}"]`).forEach((el) => {
             el.textContent = shares ?? 0;
         });
-        document.querySelectorAll(`.share-text[data-bleep-id="${id}"]`).forEach((el) => {
+        document.querySelectorAll(`[data-bleep-share="label"][data-bleep-id="${id}"]`).forEach((el) => {
             const s = shares ?? 0;
             el.textContent = `${s} ${s === 1 ? 'Share' : 'Shares'}`;
         });

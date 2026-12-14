@@ -37,8 +37,10 @@ it('reflects the share count in the bleep footer', function () {
         ->get("/bleeps/{$bleep->id}")
         ->assertOk();
 
-    $response->assertSee('share-count', false)
-        ->assertSee('share-text', false)
+    $response->assertSee('data-bleep-share="count"', false)
+        ->assertSee('data-bleep-share="label"', false)
+        ->assertDontSee('share-count', false)
+        ->assertDontSee('share-text', false)
         ->assertSee('1 Share');
 
     expect(substr_count($response->getContent(), 'id="share-modal"'))->toBe(1);
