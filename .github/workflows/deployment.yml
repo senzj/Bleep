@@ -88,6 +88,7 @@ jobs:
           exclude: |
               # Git and GitHub
               **/.git*
+              **/.git*/**
               **/.github/**
 
               # IDE and Editor
@@ -118,3 +119,30 @@ jobs:
               **/skills-lock.json
               **/docs/**
           log-level: standard
+
+      # The sync action can record a file as uploaded while leaving a 0-byte
+      # copy on the host (seen with manifest.json). Mirror the hashed build
+      # output and verify it byte-for-byte so a broken manifest can never ship.
+      - name: Verify and repair frontend build
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -s public/build/manifest.json
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp
+          lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF'
+          set ftp:ssl-allow no
+          set ftp:passive-mode on
+          set net:max-retries 3
+          set cmd:fail-exit true
+          mirror -R --transfer-all --delete --verbose public/build /htdocs/public/build
+          rm -r -f /htdocs/.git
+          bye
+          EOF
+          curl --fail --silent --show-error \
+            --user "$FTP_USERNAME:$FTP_PASSWORD" \
+            -o /tmp/remote-manifest.json \
+            "ftp://ftpupload.net/htdocs/public/build/manifest.json"
+          cmp public/build/manifest.json /tmp/remote-manifest.json
