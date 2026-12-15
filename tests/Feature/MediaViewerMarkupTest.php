@@ -100,3 +100,22 @@ it('lets a video slide own the arrow keys', function () {
         ->toContain("mediaItems[currentIndex]?.type === 'video'")
         ->toContain('return;');
 });
+
+it('closes the image viewer with a downward drag', function () {
+    $source = file_get_contents(resource_path('js/bleep/modals/mediamodal.js'));
+
+    expect($source)
+        ->toContain('DRAG_CLOSE_DISTANCE')
+        ->toContain('deltaY > DRAG_CLOSE_DISTANCE && Math.abs(deltaY) > Math.abs(deltaX)')
+        ->toMatch('/deltaY > DRAG_CLOSE_DISTANCE[\s\S]{0,400}closeModal\(\);/');
+});
+
+it('stops image swipes at the first and last slides', function () {
+    $source = file_get_contents(resource_path('js/bleep/modals/mediamodal.js'));
+
+    expect($source)
+        ->not->toContain('% mediaItems.length')
+        ->toContain('if (nextIndex >= 0 && nextIndex < mediaItems.length)')
+        ->toContain('if (currentIndex <= 0) return;')
+        ->toContain('if (currentIndex >= mediaItems.length - 1) return;');
+});

@@ -514,6 +514,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const MIN_ZOOM = 0.5;
     const MAX_ZOOM = 8;
     const DOUBLE_TAP_ZOOM = 2.5;
+    const DRAG_CLOSE_DISTANCE = 80;
     const ANIMATION = 'transform 0.22s cubic-bezier(0.2, 0.7, 0.3, 1)';
 
     let scale = 1;
@@ -805,25 +806,43 @@ document.addEventListener('DOMContentLoaded', () => {
             registerTap(event);
         }
 
-        // A horizontal drag on an unzoomed image pages through the gallery.
         if (wasSinglePointer && finishedGesture?.type === 'pan' && scale < 1.02) {
             const deltaX = event.clientX - finishedGesture.startX;
             const deltaY = event.clientY - finishedGesture.startY;
 
-            if (Math.abs(deltaX) > 60 && Math.abs(deltaX) > Math.abs(deltaY)) {
-                if (deltaX < 0) {
-                    nextBtn.click();
-                } else {
-                    prevBtn.click();
-                }
-
-                // A swipe is not the first half of a double-tap.
+            // Pulling the picture down dismisses the viewer, even when the drag
+            // drifts slightly to one side.
+            if (deltaY > DRAG_CLOSE_DISTANCE && Math.abs(deltaY) > Math.abs(deltaX)) {
                 lastTap.at = 0;
                 gesture = null;
                 pointers.clear();
                 setMediaCursor('grab');
+                closeModal();
 
                 return;
+            }
+
+            // A horizontal drag on an unzoomed image pages through the gallery.
+            if (Math.abs(deltaX) > 60 && Math.abs(deltaX) > Math.abs(deltaY)) {
+                const direction = deltaX < 0 ? 1 : -1;
+                const nextIndex = currentIndex + direction;
+
+                // Stop at the ends instead of wrapping back to the other side.
+                if (nextIndex >= 0 && nextIndex < mediaItems.length) {
+                    if (direction > 0) {
+                        nextBtn.click();
+                    } else {
+                        prevBtn.click();
+                    }
+
+                    // A swipe is not the first half of a double-tap.
+                    lastTap.at = 0;
+                    gesture = null;
+                    pointers.clear();
+                    setMediaCursor('grab');
+
+                    return;
+                }
             }
         }
 
@@ -1029,12 +1048,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     prevBtn.addEventListener('click', () => {
-        currentIndex = (currentIndex - 1 + mediaItems.length) % mediaItems.length;
+        if (currentIndex <= 0) return;
+
+        currentIndex -= 1;
         showMedia(currentIndex, -1);
     });
 
     nextBtn.addEventListener('click', () => {
-        currentIndex = (currentIndex + 1) % mediaItems.length;
+        if (currentIndex >= mediaItems.length - 1) return;
+
+        currentIndex += 1;
         showMedia(currentIndex, 1);
     });
 
