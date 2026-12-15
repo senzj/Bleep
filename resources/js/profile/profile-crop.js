@@ -150,8 +150,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function onCropSave() {
         if (!imageNaturalWidth || !imageNaturalHeight) return;
         
-        const rect = cropperContainer.getBoundingClientRect();
-        const size = Math.min(rect.width, rect.height);
+        const size = containerSize();
         if (!size) return;
 
         // Create canvas and crop
@@ -213,8 +212,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function resetCropper() {
-        const rect = cropperContainer.getBoundingClientRect();
-        const size = Math.min(rect.width, rect.height);
+        const size = containerSize();
         const sx = size / imageNaturalWidth;
         const sy = size / imageNaturalHeight;
         const base = Math.max(sx, sy);
@@ -324,8 +322,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function constrain() {
-        const rect = cropperContainer.getBoundingClientRect();
-        const size = Math.min(rect.width, rect.height);
+        const size = containerSize();
         const sW = imageNaturalWidth * scale;
         const sH = imageNaturalHeight * scale;
         const maxX = Math.max(0, (sW - size) / 2);
@@ -405,6 +402,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Utils
+    function containerSize() {
+        return Math.min(cropperContainer.clientWidth, cropperContainer.clientHeight);
+    }
     function point(e) { 
         return e.touches?.length 
             ? {x: e.touches[0].clientX, y: e.touches[0].clientY}

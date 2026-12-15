@@ -1,7 +1,8 @@
 @once
     @push('scripts')
         @vite([
-            'resources/js/bleep/posts/media/lazyload.js',
+            'resources/js/profile/profile-crop.js',
+            'resources/css/profile-crop.css',
         ])
     @endpush
 @endonce
@@ -9,13 +10,13 @@
 {{-- Crop modal --}}
 <input type="checkbox" id="cropper_modal" class="modal-toggle" />
 <div class="modal">
-    <div class="modal-box p-0 bg-base-100 w-full max-w-sm sm:max-w-md md:max-w-lg rounded-2xl shadow-2xl overflow-hidden">
+    <div class="modal-box p-0 bg-base-100 w-full max-w-sm sm:max-w-md md:max-w-lg rounded-2xl shadow-2xl max-h-[95vh] overflow-y-auto">
         <div class="p-4 sm:p-6 flex flex-col">
             <h3 class="font-semibold text-lg mb-1">Crop Profile Picture</h3>
             <p class="text-xs sm:text-sm text-base-content/70 mb-4">Drag to move, scroll/pinch to zoom.</p>
 
             {{-- Cropper Container --}}
-            <div id="cropper_container" class="relative w-full aspect-square min-h-[320px] sm:min-h-[380px] md:min-h-[420px] bg-base-300 rounded-xl overflow-hidden">
+            <div id="cropper_container" class="relative w-full aspect-square bg-base-300 rounded-xl overflow-hidden">
                 <img id="cropper_image" src="" alt="Crop source" class="select-none opacity-0 pointer-events-none">
             </div>
 

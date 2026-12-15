@@ -1,6 +1,6 @@
 @once
     @push('scripts')
-        @vite(['resources/js/profile/profile-crop.js', 'resources/js/settings/password.js'])
+        @vite(['resources/js/settings/password.js'])
     @endpush
 @endonce
 <x-settings.layout>

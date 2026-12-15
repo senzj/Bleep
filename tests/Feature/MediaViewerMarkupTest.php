@@ -41,6 +41,23 @@ it('moves the live feed video into the viewer instead of reloading it', function
         ->toContain('.bleep-video-adopted');
 });
 
+it('moves the live feed image into the viewer instead of reloading it', function () {
+    $source = file_get_contents(resource_path('js/bleep/modals/mediamodal.js'));
+    $css = file_get_contents(resource_path('css/bleep/media/viewer.css'));
+
+    expect($source)
+        ->toContain('adoptInlineImage')
+        ->toContain('releaseAdoptedImage')
+        ->toContain('activeImageAdoption')
+        ->toContain('bleep-image-adopted')
+        ->toContain('is-ready')
+        ->not->toContain('prefetchImage(item.src)');
+
+    expect($css)
+        ->toContain('#media-modal-container .bleep-image-adopted')
+        ->toContain('.bleep-image-adopted:not(.is-ready)');
+});
+
 it('leaves gallery stacks to the stack script', function () {
     $source = file_get_contents(resource_path('js/bleep/modals/mediamodal.js'));
 

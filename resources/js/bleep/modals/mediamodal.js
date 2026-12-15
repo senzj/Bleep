@@ -4,7 +4,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const closeBtn = document.getElementById('media-modal-close');
     const prevBtn = document.getElementById('media-modal-prev');
     const nextBtn = document.getElementById('media-modal-next');
-    const image = document.getElementById('media-modal-image');
+    const baseImage = document.getElementById('media-modal-image');
+    let image = baseImage;
     const video = document.getElementById('media-modal-video');
     const videoStage = document.getElementById('media-modal-video-stage');
     const counter = document.getElementById('media-modal-counter');
@@ -119,15 +120,18 @@ document.addEventListener('DOMContentLoaded', () => {
     let lastFocusedElement = null;
     let navigationToken = 0;
     let activeAdoption = null;
+    let activeImageAdoption = null;
 
     let imageSettleHandler = null;
     let imageErrorHandler = null;
+    let imageListenerTarget = null;
 
     const clearImageListeners = () => {
-        if (imageSettleHandler) image.removeEventListener('load', imageSettleHandler);
-        if (imageErrorHandler) image.removeEventListener('error', imageErrorHandler);
+        if (imageSettleHandler) imageListenerTarget?.removeEventListener('load', imageSettleHandler);
+        if (imageErrorHandler) imageListenerTarget?.removeEventListener('error', imageErrorHandler);
         imageSettleHandler = null;
         imageErrorHandler = null;
+        imageListenerTarget = null;
     };
 
     const reduceMotion = () =>
@@ -255,7 +259,14 @@ document.addEventListener('DOMContentLoaded', () => {
         [index + 1, index - 1].forEach((n) => {
             const item = mediaItems[n];
 
-            if (item?.type === 'image') prefetchImage(item.src);
+            if (item?.type !== 'image') return;
+
+            const inline = inlineImageFor(mediaElements[n]);
+            const pending = inline?.getAttribute('data-src') || inline?.getAttribute('data-media-src');
+
+            // Only warm the thumbnail a tile has not fetched yet; the viewer
+            // adopts loaded feed images instead of requesting the larger view.
+            if (pending) prefetchImage(pending);
         });
     }
 
@@ -331,6 +342,83 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         backgroundMedia = [];
+    }
+
+    // ── Live image adoption ──────────────────────────────────────────────────
+    // The feed already decoded this exact <img>. Moving it into the viewer
+    // avoids asking the browser for another copy (the viewer URL is larger)
+    // and makes opening paint on the very next frame.
+    function inlineImageFor(element) {
+        if (!element) return null;
+
+        return element.matches?.('img') ? element : element.querySelector?.('img') || null;
+    }
+
+    function adoptInlineImage(inline) {
+        if (!inline || !container) return false;
+
+        const hasSource = Boolean(
+            inline.currentSrc
+            || inline.getAttribute('src')
+        );
+
+        if (!hasSource) return false;
+
+        if (activeImageAdoption) releaseAdoptedImage();
+
+        activeImageAdoption = {
+            element: inline,
+            parent: inline.parentElement,
+            next: inline.nextSibling,
+            style: inline.getAttribute('style'),
+            draggable: inline.getAttribute('draggable'),
+        };
+
+        inline.classList.add('bleep-image-adopted');
+        inline.classList.remove('is-ready');
+        inline.setAttribute('draggable', 'false');
+        inline.style.transition = 'none';
+        inline.style.transform = 'translate3d(0, 0, 0) scale(1)';
+        inline.style.cursor = 'grab';
+
+        container.appendChild(inline);
+        baseImage.classList.add('hidden');
+        image = inline;
+
+        return true;
+    }
+
+    function releaseAdoptedImage() {
+        const adoption = activeImageAdoption;
+        if (!adoption) return;
+
+        activeImageAdoption = null;
+
+        const { element, parent, next, style, draggable } = adoption;
+
+        element?.classList.remove('bleep-image-adopted', 'is-ready');
+
+        if (element) {
+            if (style === null) {
+                element.removeAttribute('style');
+            } else {
+                element.setAttribute('style', style);
+            }
+
+            if (draggable === null) {
+                element.removeAttribute('draggable');
+            } else {
+                element.setAttribute('draggable', draggable);
+            }
+        }
+
+        if (element && parent?.isConnected) {
+            parent.insertBefore(element, next?.isConnected ? next : null);
+        }
+
+        if (image === element) {
+            image = baseImage;
+        }
     }
 
     // ── Live video adoption ─────────────────────────────────────────────────
@@ -763,7 +851,7 @@ document.addEventListener('DOMContentLoaded', () => {
     container.addEventListener('pointermove', onPointerMove, { passive: false });
     container.addEventListener('pointerup', onPointerEnd);
     container.addEventListener('pointercancel', onPointerEnd);
-    image.addEventListener('dragstart', (event) => event.preventDefault());
+    container.addEventListener('dragstart', (event) => event.preventDefault());
 
     // Wheel zoom, anchored at the cursor.
     modal.addEventListener(
@@ -865,7 +953,8 @@ document.addEventListener('DOMContentLoaded', () => {
         modal.classList.remove('flex');
         document.body.style.overflow = '';
 
-        // Hand the live element and its play state back to the feed.
+        // Hand the live elements back to the feed.
+        releaseAdoptedImage();
         releaseAdoptedVideo({ resume: true });
 
         // Stop audio immediately; everything else can wait until after the
@@ -988,11 +1077,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const token = ++navigationToken;
         const animate = direction !== 0 && modal.classList.contains('flex') && mediaItems.length > 1;
 
-        // Start the next image downloading during the fade-out instead of after
-        // it. The slide then reveals from cache rather than waiting 110ms for
-        // the animation plus a fresh request.
-        if (item.type === 'image') prefetchImage(item.src);
-
         let outgoing = null;
 
         if (animate) {
@@ -1005,6 +1089,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
+        clearImageListeners();
+        releaseAdoptedImage();
         resetZoom();
         image.classList.add('hidden');
         video.classList.add('hidden');
@@ -1036,44 +1122,68 @@ document.addEventListener('DOMContentLoaded', () => {
         if (item.type === 'image') {
             zoomControls?.classList.remove('hidden');
             fullscreenBtn?.classList.add('hidden');
+
+            // Prefer the already-decoded feed image so opening the viewer never
+            // requests a second (larger) copy of the same picture.
+            const inline = inlineImageFor(mediaElements[index]);
+            const adopted = adoptInlineImage(inline);
+
+            if (!adopted) {
+                image = baseImage;
+            }
+
             setMediaCursor('grab');
             openModal(); // open on the click frame
 
             const tokenAtLoad = token;
-            clearImageListeners();
 
             const reveal = () => {
                 if (tokenAtLoad !== navigationToken) return;
 
                 clearImageListeners();
                 setLoading(false);
-                image.classList.remove('hidden');
+
+                if (image.classList.contains('bleep-image-adopted')) {
+                    image.classList.add('is-ready');
+                } else {
+                    image.classList.remove('hidden');
+                }
+
                 measureViewerCenter();
                 measureImage();
                 render(false);
             };
 
-            imageSettleHandler = reveal;
-            imageErrorHandler = () => {
+            const revealOnError = () => {
                 if (tokenAtLoad !== navigationToken) return;
 
                 clearImageListeners();
                 setLoading(false);
-                image.classList.remove('hidden');
+
+                if (image.classList.contains('bleep-image-adopted')) {
+                    image.classList.add('is-ready');
+                } else {
+                    image.classList.remove('hidden');
+                }
             };
 
+            imageSettleHandler = reveal;
+            imageErrorHandler = revealOnError;
+            imageListenerTarget = image;
             image.addEventListener('load', imageSettleHandler);
             image.addEventListener('error', imageErrorHandler);
 
-            // Drop the previous bitmap before swapping so a slow new frame can
-            // never paint the image from the last open.
-            image.classList.add('hidden');
-            image.removeAttribute('src');
-            image.alt = item.alt;
-            image.style.transition = 'none';
-            image.style.transform = 'translate3d(0, 0, 0) scale(1)';
+            if (!adopted) {
+                // Drop the previous bitmap before swapping so a slow new frame
+                // can never paint the image from the last open.
+                image.classList.add('hidden');
+                image.removeAttribute('src');
+                image.alt = item.alt;
+                image.style.transition = 'none';
+                image.style.transform = 'translate3d(0, 0, 0) scale(1)';
 
-            image.src = item.src;
+                image.src = item.src;
+            }
 
             if (image.complete && image.naturalWidth > 0) {
                 window.requestAnimationFrame(reveal);
