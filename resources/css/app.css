@@ -18,7 +18,6 @@
 @import './bleep/media/video.css';
 @import './bleep/media/viewer.css';
 @import './bleep/media/mini-player.css';
-@import './bleep/media/gallery-stack.css';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';

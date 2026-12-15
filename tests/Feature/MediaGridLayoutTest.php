@@ -76,15 +76,16 @@ it('keeps the compact grid for image-only galleries', function () {
         ->assertDontSee('grid-cols-1 sm:grid-cols-2', false);
 });
 
-it('fans an image-only four-image gallery into a stack', function () {
+it('keeps image-only larger galleries in a grid instead of a stack', function () {
     $bleep = bleepGallery(['image', 'image', 'image', 'image', 'image'], 'Five images');
 
     $this->actingAs(User::factory()->create())
         ->get(route('post', ['id' => $bleep->id]))
         ->assertOk()
-        ->assertSee('data-gallery-stack', false)
-        ->assertSee('data-gallery-stack-front', false)
-        ->assertSee('media-stack__card', false);
+        ->assertDontSee('data-gallery-stack', false)
+        ->assertDontSee('media-stack__card', false)
+        ->assertSee('h-72 grid-cols-2', false)
+        ->assertSee('data-media-overflow', false);
 });
 
 it('keeps the grid when a larger gallery contains video', function () {

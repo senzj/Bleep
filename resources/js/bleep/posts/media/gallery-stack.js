@@ -1,7 +1,7 @@
-// Animates Blade media galleries before the viewer opens. All-image galleries
-// with four or more items fan out like a deck; smaller galleries morph the
-// clicked frame toward the viewer centre. The viewer itself is untouched.
-const EXPAND_MS = 240;
+// Animates small Blade media galleries before the viewer opens. Image-only
+// galleries of 1-3 items morph the clicked frame toward the viewer centre.
+// Larger galleries and galleries with video open directly. The viewer itself
+// is untouched.
 const MORPH_MS = 240;
 
 const reduceMotion = () =>
@@ -17,9 +17,8 @@ const openViewer = (tile) => {
 
     // Fallback: drop the animation marker first so the viewer's own capture
     // listener does not bounce the click back into this script.
-    const marker = tile.closest('[data-gallery-morph], [data-gallery-stack]');
+    const marker = tile.closest('[data-gallery-morph]');
     marker?.removeAttribute('data-gallery-morph');
-    marker?.removeAttribute('data-gallery-stack');
     tile.click();
 };
 
@@ -82,44 +81,11 @@ document.addEventListener('click', (event) => {
     // NSFW reveal/hide controls and any real control must keep their own click.
     if (event.target.closest('button, a, input, textarea, select')) return;
 
-    const stack = event.target.closest('[data-gallery-stack]');
-
-    if (stack) {
-        const front = stack.querySelector('[data-gallery-stack-front] [data-media-index]')
-            || stack.querySelector('[data-media-index]');
-
-        // The Vue chat fan carries the same hook but has no Blade tiles; it
-        // runs its own expansion and sheet transition.
-        if (!front) return;
-
-        event.preventDefault();
-        event.stopPropagation();
-
-        if (stack.dataset.expanding === '1') return;
-
-        stack.dataset.expanding = '1';
-        stack.classList.add('is-expanding');
-
-        if (reduceMotion()) {
-            delete stack.dataset.expanding;
-            openViewer(front);
-            return;
-        }
-
-        window.setTimeout(() => {
-            stack.classList.remove('is-expanding');
-            delete stack.dataset.expanding;
-            openViewer(front);
-        }, EXPAND_MS);
-
-        return;
-    }
-
     const morph = event.target.closest('[data-gallery-morph]');
     if (!morph) return;
 
     const tile = event.target.closest('[data-media-index]');
-    if (!tile || tile.closest('[data-gallery-stack]')) return;
+    if (!tile) return;
 
     event.preventDefault();
     event.stopPropagation();

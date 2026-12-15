@@ -61,7 +61,7 @@ it('fills every card of a four-image stack with a full-size skeleton', function 
     expect(substr_count($html, 'media-skeleton skeleton'))->toBeGreaterThanOrEqual(4)
         ->and(substr_count($html, 'media-pending bg-base-200'))
         ->toBe(substr_count($html, 'media-skeleton skeleton'))
-        ->and(substr_count($html, 'media-stack__card '))->toBe(3);
+        ->and(substr_count($html, 'media-stack__card'))->toBe(0);
 });
 
 it('renders a skeleton placeholder for a pending video', function () {

@@ -36,11 +36,9 @@
     $twoColumns = $stacked ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2';
     $gridHeight = $stacked ? 'sm:h-72' : 'h-72';
 
-    // Image-only galleries of 4+ become a fanned deck; 1-3 morph the tile into
-    // the viewer. Galleries with video keep the grid so players stay inline.
-    $imageOnly = ! $hasVideo;
-    $showStack = $imageOnly && $count >= 4;
-    $morphGallery = $imageOnly && $count <= 3;
+    // Small image-only galleries morph the tile into the viewer. Larger
+    // galleries and galleries with video open directly.
+    $morphGallery = ! $hasVideo && $count <= 3;
 @endphp
 
 <div class="mt-0.5 {{ $widthClass }} overflow-hidden rounded-xl border border-base-300 {{ $isNsfw ? 'nsfw-media-container' : 'bleep-media-gallery' }}" data-bleep-media
@@ -95,45 +93,6 @@
                         class="h-full w-full"
                     />
                 </div>
-            @endforeach
-        </div>
-    @elseif ($showStack)
-        <div class="media-stack" data-gallery-stack>
-            <div class="media-stack__deck">
-                @foreach ($mediaItems->take(3) as $index => $media)
-                    <div @class([
-                        'media-stack__card',
-                        'media-stack__card--back' => $index === 2,
-                        'media-stack__card--middle' => $index === 1,
-                        'media-stack__card--front' => $index === 0,
-                    ]) @if($index === 0) data-gallery-stack-front @endif>
-                        <x-media.tile
-                            :media="$media"
-                            :index="$index"
-                            :isNsfw="$isNsfw"
-                            object-class="h-full w-full object-cover"
-                            video-class="h-full w-full object-cover"
-                            class="h-full w-full"
-                        />
-                    </div>
-                @endforeach
-
-                <span class="media-stack__count" aria-hidden="true">
-                    {{ $count }} images
-                </span>
-            </div>
-
-            {{-- Extra images stay in the DOM so the viewer can page past the deck. --}}
-            @foreach($mediaItems as $index => $media)
-                @if ($index >= 3)
-                    <div class="hidden" aria-hidden="true">
-                        <x-media.tile
-                            :media="$media"
-                            :index="$index"
-                            :isNsfw="$isNsfw"
-                        />
-                    </div>
-                @endif
             @endforeach
         </div>
     @else
