@@ -138,11 +138,10 @@ jobs:
           set net:max-retries 3
           set cmd:fail-exit true
           mirror -R --transfer-all --delete --no-perms --verbose public/build /htdocs/public/build
+          put public/build/manifest.json -o /htdocs/public/build/manifest.json
+          get -o /tmp/remote-manifest.json /htdocs/public/build/manifest.json
           rm -r -f /htdocs/.git
           bye
           EOF
-          curl --fail --silent --show-error \
-            --user "$FTP_USERNAME:$FTP_PASSWORD" \
-            -o /tmp/remote-manifest.json \
-            "ftp://ftpupload.net/htdocs/public/build/manifest.json"
+          test -s /tmp/remote-manifest.json
           cmp public/build/manifest.json /tmp/remote-manifest.json
