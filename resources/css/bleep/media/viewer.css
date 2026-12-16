@@ -51,7 +51,9 @@
    screen. The video element itself is only used on iOS, where the native
    player is the only fullscreen surface. */
 #media-modal-video-stage:fullscreen,
-#media-modal-video-stage:-webkit-full-screen {
+#media-modal-video-stage:-webkit-full-screen,
+#media-modal-video-stage.is-adopting:fullscreen,
+#media-modal-video-stage.is-adopting:-webkit-full-screen {
     display: flex;
     width: 100vw;
     height: 100vh;
@@ -60,6 +62,11 @@
     align-items: center;
     justify-content: center;
     background: #000;
+    outline: none !important;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 #media-modal-video-stage:fullscreen video,

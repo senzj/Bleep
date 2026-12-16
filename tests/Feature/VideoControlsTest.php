@@ -53,6 +53,7 @@ it('rebinds the seek preview when the player source changes', function () {
         ->toContain("video.addEventListener('loadstart'")
         ->toContain("video.addEventListener('emptied'")
         ->toContain("preview.classList.remove('has-frame'")
+        ->toContain('frameCache.clear();')
         ->toContain('lastFrameTime = null');
 });
 
@@ -65,10 +66,17 @@ it('releases a stuck seek preview and runs the newest target', function () {
         ->toContain('seekToken')
         ->toContain('if (token !== seekToken) return;')
         ->toContain("preview.classList.remove('is-loading')")
-        // The newest queued target wins after the guard fires.
-        ->toContain('const next = pendingTime;')
+        // The newest queued (or still visible) target wins after the guard fires.
+        ->toContain('const next = pendingTime ?? (preview?.classList.contains(\'is-visible\') ? latestTarget : null);')
         ->toContain('pendingTime = null;')
-        ->toContain('if (next !== null) requestFrame(next);')
-        // Late `seeked` events must not clear the in-flight seek.
-        ->toContain('if (!seeking) return;');
+        ->toContain('if (next !== null) {')
+        ->toContain('requestFrame(next);')
+        // Late `seeked` events must not clear the in-flight seek or capture
+        // the wrong frame after a retry.
+        ->toContain('if (!seeking) return;')
+        ->toContain('Math.abs(actual - target) > 0.05')
+        // With preload="metadata" the start position may not have a frame
+        // loaded; nudge the same-time seek so data is actually fetched.
+        ->toContain('previewVideo.readyState < 2')
+        ->toContain('previewVideo.currentTime = Math.min(target + 0.01, Math.max(0, span - 0.001));');
 });

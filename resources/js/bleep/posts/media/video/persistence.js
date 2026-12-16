@@ -78,6 +78,10 @@ export function restoreStoredVideoPosition(video) {
         }
     }
 
+    video.dispatchEvent(new CustomEvent('bleep:video-position-restored', {
+        detail: { position: saved },
+    }));
+
     return true;
 }
 

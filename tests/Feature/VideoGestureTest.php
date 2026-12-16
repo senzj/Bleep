@@ -125,6 +125,34 @@ it('lets fullscreen video receive the gestures that gallery tiles skip', functio
     );
 });
 
+it('keeps keyboard shortcuts alive and hides focus rings on the playing surface', function () {
+    $gestures = file_get_contents(resource_path('js/bleep/posts/media/video/controls/gestures.js'));
+    $fullscreen = file_get_contents(resource_path('js/bleep/posts/media/video/controls/fullscreen.js'));
+    $css = file_get_contents(resource_path('css/bleep/media/video.css'));
+
+    // A focused control button used to swallow arrow keys in fullscreen; the
+    // document-level handler scopes shortcuts to the active fullscreen shell.
+    expect($gestures)
+        ->toContain("document.addEventListener('keydown', onKeyDown)")
+        ->toContain("document.addEventListener('keyup', onKeyUp)")
+        ->toContain('isKeyboardShortcutContext')
+        ->toContain('document.fullscreenElement === currentShell')
+        ->toContain('currentShell?.contains(target)');
+
+    // Entering fullscreen focuses the video so gestures work immediately.
+    expect($fullscreen)
+        ->toContain('video.focus?.({ preventScroll: true })')
+        ->toContain("!video.classList.contains('hidden')");
+
+    // Focusing the video must never paint a focus outline or tap highlight
+    // border around the picture in normal or fullscreen playback.
+    expect($css)
+        ->toMatch('/\.bleep-video-shell video \{[^}]*outline:\s*none;/s')
+        ->toMatch('/\.bleep-video-shell video \{[^}]*-webkit-tap-highlight-color:\s*transparent;/s')
+        ->toMatch('/\.bleep-video-shell:fullscreen video[\s\S]*?outline:\s*none\s*!important;/s')
+        ->toContain('-webkit-touch-callout: none');
+});
+
 it('hides the chat play overlay once the custom bar owns gestures', function () {
     $video = file_get_contents(resource_path('js/vue/Chat/components/media/Video.vue'));
 

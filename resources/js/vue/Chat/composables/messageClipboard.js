@@ -1,6 +1,7 @@
 // Text/Markdown summary of a chat message for the clipboard. Media-only and
 // shared-bleep messages have nothing selectable, so they fall back to a short
 // readable label instead of copying an empty string.
+import { copyTextToClipboard } from '../../../utils/clipboard.js';
 
 const mediaLabel = (item) => {
     if (!item) return '[Media]';
@@ -55,27 +56,5 @@ export const copyMessageText = async (message) => {
     const text = messageClipboardText(message);
     if (!text) return false;
 
-    try {
-        if (navigator?.clipboard?.writeText) {
-            await navigator.clipboard.writeText(text);
-            return true;
-        }
-    } catch {
-        // Permission denied or an insecure origin: fall through to execCommand.
-    }
-
-    try {
-        const area = document.createElement('textarea');
-        area.value = text;
-        area.setAttribute('readonly', '');
-        area.style.position = 'fixed';
-        area.style.top = '-9999px';
-        document.body.appendChild(area);
-        area.select();
-        const copied = document.execCommand('copy');
-        document.body.removeChild(area);
-        return copied;
-    } catch {
-        return false;
-    }
+    return copyTextToClipboard(text);
 };

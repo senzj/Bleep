@@ -82,9 +82,64 @@ it('saves and restores chat video positions and handles reloads robustly', funct
         ->toContain('savePosition');
 
     expect($chatVideo)
-        ->toContain("import { bindPersistence")
+        ->toContain('import { bindPersistence')
         ->toContain('saveVideoPosition(video)')
         ->toContain('bindPersistence(video)');
+});
+
+it('offers continue watching or play from start when a saved position is restored', function () {
+    $persistence = file_get_contents(resource_path('js/bleep/posts/media/video/persistence.js'));
+    $resume = file_get_contents(resource_path('js/bleep/posts/media/video/controls/resume.js'));
+    $controls = file_get_contents(resource_path('js/bleep/posts/media/video/controls/index.js'));
+    $autoplay = file_get_contents(resource_path('js/bleep/posts/media/video/autoplay.js'));
+    $modal = file_get_contents(resource_path('js/bleep/modals/mediamodal.js'));
+    $css = file_get_contents(resource_path('css/bleep/media/video.css'));
+
+    expect($persistence)
+        ->toContain("new CustomEvent('bleep:video-position-restored'")
+        ->toContain('detail: { position: saved }');
+
+    expect($controls)
+        ->toContain("import { resume } from './resume.js'")
+        ->toContain('resume, gestures');
+
+    expect($resume)
+        ->toContain('Continue watching')
+        ->toContain('Play from start')
+        ->toContain('data-video-resume')
+        ->toContain("addEventListener('bleep:video-position-restored'")
+        ->toContain("video.dataset.resumeChoice = '1'")
+        ->toContain('video.currentTime = 0')
+        ->toContain("video.dataset.policyPause = '1'")
+        ->toContain("video.addEventListener('play', hide)");
+
+    expect($autoplay)
+        ->toContain("video.dataset.resumeChoice === '1'");
+
+    expect($modal)
+        ->toContain('resumeChoice')
+        ->toContain('data-video-resume');
+
+    expect($css)
+        ->toContain('.bleep-video-resume')
+        ->toContain('.bleep-video-resume__continue')
+        ->toContain('.bleep-video-resume__restart')
+        ->toMatch('/\.bleep-video-resume \{[^}]*position: absolute;[^}]*display: none;/s')
+        ->toMatch('/\.bleep-video-resume__restart \{[^}]*position: absolute;[^}]*bottom: calc\(4\.75rem \+ env\(safe-area-inset-bottom\)\)/s');
+});
+
+it('keeps NSFW video positions when the cover hides and reveals media again', function () {
+    $nsfw = file_get_contents(resource_path('js/bleep/posts/nsfw.js'));
+
+    expect($nsfw)
+        ->toContain('function clearDeferred')
+        ->toContain('if (!video.paused)')
+        ->toContain("video.dataset.policyPause = '1'")
+        ->toContain('video.pause()')
+        ->not->toContain('video.currentTime = 0')
+        ->not->toContain("removeAttribute('data-volume-initialized')")
+        ->not->toContain("video.removeAttribute('src')")
+        ->toContain('window.requestVideoLoad?.(first, { priority: true })');
 });
 
 it('decodes and caches seek preview frames at the requested time', function () {

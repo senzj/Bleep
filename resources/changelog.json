@@ -8,18 +8,21 @@
                     "version": "2.10.0",
                     "date": "2026-12-16",
                     "title": "Sharper seek previews and faster, safer video playback",
-                    "summary": "Seek previews now decode and cache the exact frame under the pointer, fullscreen keeps skip, seek and fast-forward gestures for feed and viewer videos alike, and remembered positions finally stick across refreshes — including chat. Fast-forward ceilings follow video length, more-actions menus move clear of video controls, and the Vite config lists every CSS and JavaScript asset.",
+                    "summary": "Seek previews now decode and cache the exact frame under the pointer, fullscreen keeps skip, seek and fast-forward gestures for feed and viewer videos alike, and remembered positions finally stick across refreshes - including chat. Resumed videos offer a continue-or-restart choice, copy actions run inside the tap gesture and record shares in the background, fast-forward ceilings follow video length, more-actions menus move clear of video controls, and the Vite config lists every CSS and JavaScript asset.",
                     "changes": {
                         "added": [
                             "Seek-preview thumbnails decode and cache the requested frame, preload metadata on hover and keep showing the right frame near the end of a clip.",
                             "Duration-based speed tiers: under 10 minutes caps at 2×, 10–30 minutes at 3×, 30–60 minutes at 3.5×, and 60 minutes or more at 4×, with matching preference options.",
-                            "Fullscreen and adopted feed videos keep the custom seek area, skip gestures and fast-forward indicators."
+                            "Fullscreen and adopted feed videos keep the custom seek area, skip gestures and fast-forward indicators.",
+                            "Videos with a remembered position show a big Continue watching button and a small Play from start button instead of auto-playing over the saved spot."
                         ],
                         "changed": [
                             "Playback position memory is enabled by default and repaired for existing accounts, saves on tab hide and unload, and retries when metadata arrives late.",
                             "Chat video players now save and restore playback positions like feed videos.",
+                            "Hiding and revealing an NSFW post keeps each video's loaded source and playback position instead of rewinding to the start.",
                             "Post, comment and chat more-actions controls sit clear of video overlay buttons.",
-                            "Holding fast-forward suppresses the native context menu on touch screens and respects the duration ceiling."
+                            "Holding fast-forward suppresses the native context menu on touch screens and respects the duration ceiling.",
+                            "Chat message copy and share-link copy write to the clipboard immediately inside the click gesture, close menus without waiting, and record share rows in the background."
                         ],
                         "updated": [
                             "The video hold-speed preference accepts decimal values from 2× to 4× and defaults to 4×.",

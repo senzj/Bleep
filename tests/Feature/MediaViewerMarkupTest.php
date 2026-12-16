@@ -41,6 +41,28 @@ it('moves the live feed video into the viewer instead of reloading it', function
         ->toContain('.bleep-video-adopted');
 });
 
+it('lets the viewer video stage and its inline video expand past their preview size', function () {
+    $blade = file_get_contents(resource_path('views/components/subcomponents/bleeps/mediamodal.blade.php'));
+    $viewerCss = file_get_contents(resource_path('css/bleep/media/viewer.css'));
+    $videoCss = file_get_contents(resource_path('css/bleep/media/video.css'));
+
+    // Inline !important sizes beat fullscreen rules; the preview size lives in
+    // normal styles so the fullscreen selectors can take over. The image
+    // preview keeps its own inline sizing.
+    expect($blade)
+        ->toContain('style="width: auto; height: auto; max-width: 95vw; max-height: 85vh; object-fit: contain;"')
+        ->not->toMatch('/id="media-modal-video"[\s\S]{0,400}?max-width: 95vw !important/');
+
+    expect($viewerCss)
+        ->toContain('#media-modal-video-stage.is-adopting:fullscreen')
+        ->toMatch('/#media-modal-video-stage\.is-adopting:fullscreen[\s\S]*?height:\s*100vh;/')
+        ->toContain('#media-modal-video-stage:fullscreen video');
+
+    expect($videoCss)
+        ->toMatch('/#media-modal-video-stage:fullscreen[\s\S]*?outline:\s*none\s*!important;/s')
+        ->toMatch('/#media-modal-video:fullscreen[\s\S]*?width:\s*100%\s*!important;/s');
+});
+
 it('moves the live feed image into the viewer instead of reloading it', function () {
     $source = file_get_contents(resource_path('js/bleep/modals/mediamodal.js'));
     $css = file_get_contents(resource_path('css/bleep/media/viewer.css'));

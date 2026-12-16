@@ -383,10 +383,40 @@ export const gestures = {
             if (feedback?.classList.contains('is-visible')) positionFeedback();
         });
 
-        video.addEventListener('keydown', (event) => {
+        // The player keeps keyboard focus on the fullscreen element, and the
+        // fullscreen button sits in the same bar, so listen on the document
+        // rather than only on the video. Otherwise shortcuts silently stop
+        // once a control button has focus in fullscreen.
+        const isKeyboardShortcutContext = (event) => {
+            const target = event.target;
+
+            if (KEY_TARGETS.has(target?.tagName) || target?.isContentEditable) return false;
+            if (video.classList.contains('hidden')) return false;
+            if (target === video) return true;
+
+            const currentShell = shell();
+            const fullscreenActive = document.fullscreenElement === currentShell
+                || document.webkitFullscreenElement === currentShell
+                || document.fullscreenElement === video
+                || document.webkitFullscreenElement === video
+                || video.webkitDisplayingFullscreen === true;
+
+            if (!fullscreenActive) return false;
+
+            return Boolean(
+                !target
+                || target === document.body
+                || target === document.documentElement
+                || currentShell?.contains(target),
+            );
+        };
+
+        const onKeyDown = (event) => {
+            if (!isKeyboardShortcutContext(event)) return;
+
             if (event.key === ' ' || event.code === 'Space') {
                 if (KEY_TARGETS.has(event.target?.tagName)) return;
-                if (event.target?.closest?.('button, a')) return;
+                if (event.target !== video && event.target?.closest?.('button, a')) return;
 
                 event.preventDefault();
                 if (event.repeat || holding || holdTimer) return;
@@ -405,12 +435,13 @@ export const gestures = {
 
             const forward = event.key === 'ArrowRight';
             holdTimer = window.setTimeout(() => startHold(forward ? 1 : -1), HOLD_MS);
-        });
+        };
 
-        video.addEventListener('keyup', (event) => {
+        const onKeyUp = (event) => {
             const isArrow = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
             if (!isArrow) return;
-            if (KEY_TARGETS.has(event.target?.tagName)) return;
+            if (KEY_TARGETS.has(event.target?.tagName) || event.target?.isContentEditable) return;
+            if (!holding && !holdTimer && !isKeyboardShortcutContext(event)) return;
 
             event.preventDefault();
             const forward = event.key === 'ArrowRight';
@@ -425,6 +456,9 @@ export const gestures = {
             window.clearTimeout(holdTimer);
             holdTimer = 0;
             skipBy(forward);
-        });
+        };
+
+        document.addEventListener('keydown', onKeyDown);
+        document.addEventListener('keyup', onKeyUp);
     },
 };

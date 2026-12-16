@@ -52,6 +52,10 @@ export const fullscreen = {
                 }
             }
 
+            if (active && !videoOwnsScreen() && document.activeElement !== video && !video.classList.contains('hidden')) {
+                video.focus?.({ preventScroll: true });
+            }
+
             fullscreenBtn?.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Toggle fullscreen');
             setControlIcon(fullscreenIcon, active ? 'minimize' : 'maximize');
         };

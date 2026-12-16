@@ -443,13 +443,16 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!hasSource) return false;
 
         const bar = inline.parentElement?.querySelector(':scope > [data-video-controls]');
+        const resumeChoice = inline.parentElement?.querySelector(':scope > [data-video-resume]');
 
         activeAdoption = {
             element: inline,
             parent: inline.parentElement,
             next: inline.nextSibling,
             bar,
+            resumeChoice,
             barParent: bar?.parentElement ?? null,
+            resumeParent: resumeChoice?.parentElement ?? null,
             stageBar: videoStage.querySelector(':scope > [data-video-controls]'),
         };
 
@@ -466,6 +469,10 @@ document.addEventListener('DOMContentLoaded', () => {
             videoStage.appendChild(bar);
         }
 
+        if (resumeChoice) {
+            videoStage.appendChild(resumeChoice);
+        }
+
         activeAdoption.stageBar?.classList.add('hidden');
         video.classList.add('hidden');
 
@@ -478,10 +485,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         activeAdoption = null;
 
-        const { element, bar } = adoption;
+        const { element, bar, resumeChoice } = adoption;
         const wasPlaying = Boolean(element && !element.paused && !element.ended);
 
         element?.classList.remove('bleep-video-adopted');
+
+        if (resumeChoice && adoption.resumeParent?.isConnected) {
+            adoption.resumeParent.appendChild(resumeChoice);
+        }
 
         if (bar) {
             bar.classList.remove('bleep-video-bar-adopted');

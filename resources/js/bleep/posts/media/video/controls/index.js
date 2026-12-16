@@ -19,11 +19,13 @@ import { download } from './download.js';
 import { settings } from './settings.js';
 import { fullscreen } from './fullscreen.js';
 import { buffering } from './buffering.js';
+import { resume } from './resume.js';
 import { gestures } from './gestures.js';
 
 // Visual order, left to right. (The settings menu is absolutely positioned.)
-// `gestures` renders no HTML; it only binds input on the video surface.
-const CONTROLS = [playback, timeline, volume, download, settings, fullscreen, buffering, gestures];
+// `gestures` and `resume` render no bar HTML; they only bind surface input and
+// overlays.
+const CONTROLS = [playback, timeline, volume, download, settings, fullscreen, buffering, resume, gestures];
 
 export function attachCustomVideoControls(video, { viewer = false } = {}) {
     if (video.dataset.customControls === '1') return;

@@ -69,8 +69,8 @@ function initVideoPlayers(container = document) {
                 window.bleepMediaPolicy?.attachPlayerControls(video);
             }
 
-            // nsfw.js clears data-volume-initialized on every Hide, so without
-            // this guard each Hide/View cycle stacks another set of listeners.
+            // Re-initialising players after a marker reset must not stack
+            // another set of listeners.
             if (video.dataset.playerBound !== '1') {
                 video.dataset.playerBound = '1';
                 bindPlaybackPolicy(video);                               // 4

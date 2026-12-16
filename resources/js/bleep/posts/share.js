@@ -9,6 +9,7 @@
  * Guests only get the link and the external platforms, because the chat list
  * requires an authenticated session.
  */
+import { copyTextToClipboard } from '../../utils/clipboard.js';
 
 const SHARE_PLATFORM_URLS = {
     facebook: (url) => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
@@ -136,21 +137,7 @@ const openShareModal = (bleepId) => {
 
     window.__shareModalCleanup = close;
 
-    const copyToClipboard = async (text) => {
-        if (navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(text);
-            return;
-        }
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.setAttribute('readonly', '');
-        ta.style.position = 'absolute';
-        ta.style.left = '-9999px';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-    };
+    const copyToClipboard = (text) => copyTextToClipboard(text);
 
     const requestJson = async (url, { method = 'GET', body = null } = {}) => {
         const res = await fetch(url, {
@@ -273,16 +260,26 @@ const openShareModal = (bleepId) => {
         syncSelectionUI();
     };
 
-    const copyHandler = async () => {
-        try {
-            const url = await ensureShareUrl();
-            await copyToClipboard(url);
-            showToast('Link copied to clipboard');
-        } catch (err) {
+    const copyHandler = () => {
+        // Copy the URL that is already on screen inside the click gesture.
+        // Creating the tracked share row can finish in the background, so a
+        // slow or failed request never blocks or breaks the copy on mobile.
+        const copyPromise = copyToClipboard(shareUrl || input.value || `${window.location.origin}/bleeps/${bleepId}`);
+
+        ensureShareUrl().catch((err) => {
             if (err?.message === 'unauthenticated') return;
-            console.error('Share copy failed', err);
-            showToast(err?.message || 'Copy failed', 'error');
-        }
+            console.error('Share link creation failed', err);
+        });
+
+        copyPromise
+            .then((copied) => {
+                if (!copied) throw new Error('Copy failed');
+                showToast('Link copied to clipboard');
+            })
+            .catch((err) => {
+                console.error('Share copy failed', err);
+                showToast(err?.message || 'Copy failed', 'error');
+            });
     };
 
     const platformHandler = async (key) => {

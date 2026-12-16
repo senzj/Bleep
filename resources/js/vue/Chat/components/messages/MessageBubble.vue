@@ -324,15 +324,21 @@ const handleReply = () => {
     closeActionMenu();
 };
 
-const handleCopy = async () => {
-    const copied = await copyMessageText(props.message);
-    copyNotice.value = copied ? 'Copied' : 'Copy failed';
-    closeActionMenu();
+const handleCopy = () => {
+    // Start the clipboard write before closing the menu so the tap gesture is
+    // still active, then report the result without holding the menu open.
+    const pending = copyMessageText(props.message);
 
+    closeActionMenu();
     clearTimeout(copyNoticeTimer);
-    copyNoticeTimer = setTimeout(() => {
-        copyNotice.value = '';
-    }, 1600);
+
+    pending.then((copied) => {
+        copyNotice.value = copied ? 'Copied' : 'Copy failed';
+        clearTimeout(copyNoticeTimer);
+        copyNoticeTimer = setTimeout(() => {
+            copyNotice.value = '';
+        }, 1600);
+    });
 };
 
 const handleForward = () => {

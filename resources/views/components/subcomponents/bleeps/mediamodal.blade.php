@@ -80,7 +80,7 @@
                    class="hidden w-auto h-auto max-w-[95vw] max-h-[85vh] object-contain"
                    controls
                    playsinline
-                   style="width: auto !important; height: auto !important; max-width: 95vw !important; max-height: 85vh !important; object-fit: contain !important;">
+                   style="width: auto; height: auto; max-width: 95vw; max-height: 85vh; object-fit: contain;">
             </video>
         </div>
     </div>

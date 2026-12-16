@@ -35,8 +35,10 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 - Custom video chrome on posts: play/pause, seek bar with cached frame previews, volume popover, collapsible playback-speed drawer, loop, picture-in-picture, and fullscreen
 - Tap a video to play or pause, or press Space on desktop; holding fast-forwards and keeps the speed chip on screen for the whole hold, with ceilings by length: under 10 minutes caps at 2×, 10–30 minutes at 3×, 30–60 minutes at 3.5×, and an hour or more at 4×
 - Seek-preview thumbnails decode and cache the exact requested frame, including after seeking to the end of a clip, while fullscreen and feed-adopted videos keep the seek bar, skip gestures and indicators
-- Video autoplay follows your preference, and playback resumes where you stopped instead of restarting — including chat videos; existing accounts get position memory enabled on update
+- Video autoplay follows your preference, and playback resumes where you stopped instead of restarting - including chat videos and videos on NSFW posts whose cover is hidden and revealed again; existing accounts get position memory enabled on update
+- Resumed videos wait on a big **Continue watching** button with a small **Play from start** button above the control bar, so you choose between picking up where you left off and rewinding to zero
 - Post, comment and chat more-actions controls stay clear of video overlay buttons
+- Copy actions write to the clipboard inside the tap gesture and record shares in the background, so copying a chat message or share link stays instant on mobile
 - Optional streaming media downloads with a live progress row instead of an apparently frozen browser download
 - Drag-and-drop media onto the bleep composer, comment and reply forms, chat composer, and bulletin note editors, with the same drop hint everywhere
 - Chat upload previews use square tiles so photos, videos and files line up instead of stretching into rectangles

@@ -24,12 +24,14 @@ document.addEventListener('DOMContentLoaded', () => {
         // Pause all videos in the container (but keep sources cached for reuse)
         container.querySelectorAll('video').forEach(video => {
             try {
-                video.pause();
-                video.currentTime = 0;
+                // Hiding the cover is not the viewer pausing: keep the loaded
+                // source and currentTime so View returns to the same frame and
+                // the saved position is not overwritten with zero.
+                if (!video.paused) {
+                    video.dataset.policyPause = '1';
+                    video.pause();
+                }
             } catch(e) {}
-            // Keep src attributes so video stays in browser cache — don't refetch on re-reveal
-            // Remove initialization marker so video can be re-initialized when revealed again
-            video.removeAttribute('data-volume-initialized');
         });
 
         // Clear image sources (images don't cache the same way as videos)

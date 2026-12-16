@@ -44,6 +44,10 @@ function tryAutoplay(video) {
     // Double safety
     if (video.hasAttribute('data-no-autoplay')) return;
 
+    // A restored position waits behind the continue/start prompt until the
+    // viewer picks one.
+    if (video.dataset.resumeChoice === '1') return;
+
     // A deliberate pause survives scrolling away and back unless the viewer
     // opted into resuming videos automatically.
     if (video.dataset.userPaused === '1' && !RESUME_MEDIA_ON_VIEW) return;

@@ -179,6 +179,90 @@
 /* ── Gesture feedback ──────────────────────────────────────────────────── */
 /* Anchored over the seek thumb by gestures.js so the chip reads as "the
    playhead jumped here" instead of a toast in the middle of the video. */
+/* Resumed-playback choice: shown over a video whose remembered position was
+   restored, with a big central continue button and a small play-from-start
+   button above the control bar. */
+.bleep-video-resume {
+    position: absolute;
+    inset: 0;
+    z-index: 19; /* above the picture, below the control bar (z-20) */
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 1rem;
+    pointer-events: none;
+}
+
+.bleep-video-resume.is-visible {
+    display: flex;
+}
+
+.bleep-video-resume__continue {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1.25rem;
+    border: 0;
+    border-radius: 9999px;
+    background: rgb(0 0 0 / 0.62);
+    color: #fff;
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1;
+    box-shadow: 0 10px 28px -10px rgb(0 0 0 / 0.8);
+    backdrop-filter: blur(8px);
+    pointer-events: auto;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.bleep-video-resume__continue:hover,
+.bleep-video-resume__continue:focus-visible {
+    background: var(--color-primary);
+    color: var(--color-primary-content);
+}
+
+.bleep-video-resume__continue:active {
+    transform: scale(0.97);
+}
+
+.bleep-video-resume__restart {
+    position: absolute;
+    bottom: calc(4.75rem + env(safe-area-inset-bottom));
+    left: 50%;
+    padding: 0.4rem 0.8rem;
+    border: 0;
+    border-radius: 9999px;
+    background: rgb(0 0 0 / 0.55);
+    color: rgb(255 255 255 / 0.88);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    transform: translateX(-50%);
+    backdrop-filter: blur(6px);
+    pointer-events: auto;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color 140ms ease, color 140ms ease;
+}
+
+.bleep-video-resume__restart:hover,
+.bleep-video-resume__restart:focus-visible {
+    background: rgb(0 0 0 / 0.78);
+    color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bleep-video-resume__continue,
+    .bleep-video-resume__restart {
+        transition: none;
+    }
+}
+
 .bleep-video-gesture-feedback {
     position: absolute;
     z-index: 24;
@@ -468,6 +552,14 @@
 /* The player shell is the fullscreen surface: the video is contained at its
    real aspect ratio, the custom bar stays anchored to the bottom, and gallery
    decoration (skeleton, +N badge) never sits over the picture. */
+.bleep-video-shell video {
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
 .bleep-video-shell:fullscreen,
 .bleep-video-shell:-webkit-full-screen,
 [data-media-index]:fullscreen,
@@ -483,6 +575,14 @@
     justify-content: center;
     padding: 0;
     background: #000;
+    /* Gestures focus the <video>; never let that add a focus outline or a
+       tap highlight/border around the fullscreen picture. */
+    outline: none !important;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
 }
 
 .bleep-video-shell:fullscreen video,
@@ -494,6 +594,11 @@
     max-height: none !important;
     object-fit: contain !important;
     background: #000;
+    outline: none !important;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
     /* Gallery tiles keep the video click-through so the card opens the viewer.
        Fullscreen has no card to open, and the gesture layer lives on the video,
        so the element has to receive input there. */
@@ -514,6 +619,8 @@
 
 #media-modal-video-stage:fullscreen,
 #media-modal-video-stage:-webkit-full-screen {
+    outline: none !important;
+    -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
@@ -532,6 +639,11 @@ video:-webkit-full-screen {
     max-height: none !important;
     object-fit: contain !important;
     background: #000;
+    outline: none !important;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 /* ── Buffering / seeking spinner ───────────────────────────────────────── */

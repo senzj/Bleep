@@ -161,6 +161,7 @@ export const timeline = {
 
             previewVideo.dataset.previewSrc = src;
             previewVideo.src = src;
+            frameCache.clear();
             preview.classList.remove('has-frame', 'is-loading');
             previewFrame?.removeAttribute('src');
             lastFrameTime = null;
@@ -234,24 +235,39 @@ export const timeline = {
 
                 window.clearTimeout(seekGuard);
 
-                const src = previewVideo.dataset.previewSrc || videoSrc(video);
                 const target = activeTarget;
-                const dataUrl = target !== null
-                    ? captureFrame(frameKey(src, target))
-                    : '';
+                const actual = Number(previewVideo.currentTime) || 0;
 
-                if (dataUrl && target !== null && target === latestTarget) {
-                    showFrame(dataUrl, target);
-                }
+                // A seek that finished at an older position (after the guard
+                // retried) must not capture the wrong frame for the label.
+                if (target === null || Math.abs(actual - target) > 0.05) return;
+
+                const src = previewVideo.dataset.previewSrc || videoSrc(video);
+                const dataUrl = captureFrame(frameKey(src, target));
 
                 const next = pendingTime;
                 pendingTime = null;
                 seeking = false;
                 activeTarget = null;
 
+                if (!dataUrl && previewVideo.readyState < 2) {
+                    if (target === latestTarget) {
+                        pendingTime = target;
+                        if (SHOW_PREVIEW_LOADING) preview.classList.add('is-loading');
+                    } else if (next !== null) {
+                        requestFrame(next);
+                    }
+
+                    return;
+                }
+
+                if (dataUrl && target === latestTarget) {
+                    showFrame(dataUrl, target);
+                }
+
                 if (next !== null) {
                     requestFrame(next);
-                } else {
+                } else if (!preview.classList.contains('has-frame')) {
                     preview.classList.remove('is-loading');
                 }
             });
@@ -323,11 +339,6 @@ export const timeline = {
 
                     return;
                 }
-
-                pendingTime = target;
-                if (SHOW_PREVIEW_LOADING) preview.classList.add('is-loading');
-
-                return;
             }
 
             seeking = true;
@@ -337,26 +348,41 @@ export const timeline = {
 
             // An aborted seek never fires `seeked`. Without this the spinner
             // stayed up forever once the browser started coalescing seeks.
-            // On timeout, drop the stale seek and run the newest target.
+            // On timeout, drop the stale lock and retry the newest target so a
+            // slow range request still lands instead of leaving a blank chip.
             window.clearTimeout(seekGuard);
             seekGuard = window.setTimeout(() => {
                 if (token !== seekToken) return;
 
                 seeking = false;
                 activeTarget = null;
-                preview.classList.remove('is-loading');
 
-                const next = pendingTime;
+                const next = pendingTime ?? (preview?.classList.contains('is-visible') ? latestTarget : null);
                 pendingTime = null;
 
-                if (next !== null) requestFrame(next);
+                if (next !== null) {
+                    requestFrame(next);
+                } else {
+                    preview?.classList.remove('is-loading');
+                }
             }, SEEK_GUARD_MS);
 
             try {
                 previewVideo.currentTime = target;
+
+                // With preload="metadata" the browser may not have fetched a
+                // frame at the current position (commonly 0). Assigning the
+                // same time is a no-op, so nudge just past it to force data.
+                if (previewVideo.readyState < 2 && Math.abs((previewVideo.currentTime || 0) - target) < 0.001) {
+                    const span = Number.isFinite(previewVideo.duration) && previewVideo.duration > 0
+                        ? previewVideo.duration
+                        : target + 0.01;
+                    previewVideo.currentTime = Math.min(target + 0.01, Math.max(0, span - 0.001));
+                }
             } catch {
                 seeking = false;
                 activeTarget = null;
+                window.clearTimeout(seekGuard);
                 preview.classList.remove('is-loading');
             }
         };
