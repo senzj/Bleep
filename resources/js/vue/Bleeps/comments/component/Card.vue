@@ -723,10 +723,6 @@ onMounted(() => {
 
                 <!-- Date + Actions -->
                 <div class="flex items-center justify-end gap-1">
-                    <div class="text-xs text-base-content/50 comment-date">
-                        {{ formattedDate }}
-                    </div>
-
                     <!-- More Options Dropdown -->
                     <DropdownMenu
                         :button-title="'More options'"
@@ -760,6 +756,9 @@ onMounted(() => {
                             </li>
                         </template>
                     </DropdownMenu>
+                    <div class="text-xs text-base-content/50 comment-date">
+                        {{ formattedDate }}
+                    </div>
                 </div>
             </div>
 

@@ -237,7 +237,11 @@
                         </div>
 
                         {{-- Left --}}
-                        <div class="flex items-start gap-3">
+                        <div class="flex items-start gap-3 pr-14 md:pr-0">
+
+                            @auth
+                                <x-dropdown.action :bleep="$bleep" />
+                            @endauth
 
                             {{-- Timestamp - desktop only --}}
                             <div class="text-xs text-gray-400 mt-1 whitespace-nowrap hidden md:block">
@@ -251,10 +255,6 @@
                                     </span>
                                 @endif
                             </div>
-
-                            @auth
-                                <x-dropdown.action :bleep="$bleep" />
-                            @endauth
                         </div>
 
                     </div>

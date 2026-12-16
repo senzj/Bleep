@@ -336,10 +336,10 @@ it('defaults the video skip and hold preferences', function () {
     $user = User::factory()->create();
 
     expect($user->getPreferences()->video_skip_seconds)->toBe(10)
-        ->and($user->getPreferences()->video_hold_speed)->toBe(2);
+        ->and($user->getPreferences()->video_hold_speed)->toBe(4.0);
 });
 
-it('updates the video skip and hold preferences from the api', function (string $key, int $value) {
+it('updates the video skip and hold preferences from the api', function (string $key, int|float $value) {
     $user = User::factory()->create();
 
     $this->actingAs($user)
@@ -352,6 +352,8 @@ it('updates the video skip and hold preferences from the api', function (string 
 })->with([
     'skip 30' => ['video_skip_seconds', 30],
     'hold 3x' => ['video_hold_speed', 3],
+    'hold 3.5x' => ['video_hold_speed', 3.5],
+    'hold 4x' => ['video_hold_speed', 4],
 ]);
 
 it('exposes the video gesture preferences on the page body', function () {

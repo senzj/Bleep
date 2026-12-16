@@ -143,7 +143,7 @@ class UserPreferencesController extends Controller
             'preferences.theme' => ['sometimes', 'string', 'max:50'],
             'preferences.audio_player_style' => ['sometimes', 'string', 'in:default,player,compact,wave,retro'],
             'preferences.video_skip_seconds' => ['sometimes', 'integer', 'in:5,10,15,30'],
-            'preferences.video_hold_speed' => ['sometimes', 'integer', 'in:2,3'],
+            'preferences.video_hold_speed' => ['sometimes', 'numeric', 'in:2,3,3.5,4'],
             'preferences.show_nsfw' => ['sometimes', 'boolean'],
             'preferences.blur_nsfw_media' => ['sometimes', 'boolean'],
             'preferences.show_reposts_in_feed' => ['sometimes', 'boolean'],
@@ -327,7 +327,7 @@ class UserPreferencesController extends Controller
             $key === 'video_skip_seconds' => in_array((int) $value, [5, 10, 15, 30], true)
                     ? null : 'Invalid video skip step',
 
-            $key === 'video_hold_speed' => in_array((int) $value, [2, 3], true)
+            $key === 'video_hold_speed' => in_array((float) $value, [2.0, 3.0, 3.5, 4.0], true)
                     ? null : 'Invalid video hold speed',
 
             $key === 'default_feed_sort' => in_array($value, ['newest', 'popular', 'following'])
@@ -362,8 +362,12 @@ class UserPreferencesController extends Controller
             return (int) $value;
         }
 
-        if (in_array($key, ['video_skip_seconds', 'video_hold_speed'], true)) {
+        if ($key === 'video_skip_seconds') {
             return (int) $value;
+        }
+
+        if ($key === 'video_hold_speed') {
+            return (float) $value;
         }
 
         return (string) $value;

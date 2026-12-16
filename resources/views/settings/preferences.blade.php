@@ -216,8 +216,10 @@
                         <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                             <span class="label-text">Video hold speed</span>
                             <select class="select select-bordered select-sm pref-select" data-pref="video_hold_speed">
-                                <option value="2" {{ (int) $preferences->video_hold_speed === 2 ? 'selected' : '' }}>2×</option>
-                                <option value="3" {{ (int) $preferences->video_hold_speed === 3 ? 'selected' : '' }}>3×</option>
+                                <option value="2" {{ (float) $preferences->video_hold_speed === 2.0 ? 'selected' : '' }}>2×</option>
+                                <option value="3" {{ (float) $preferences->video_hold_speed === 3.0 ? 'selected' : '' }}>3×</option>
+                                <option value="3.5" {{ (float) $preferences->video_hold_speed === 3.5 ? 'selected' : '' }}>3.5×</option>
+                                <option value="4" {{ (float) $preferences->video_hold_speed === 4.0 ? 'selected' : '' }}>4×</option>
                             </select>
                         </div>
                         <p class="text-sm text-base-content/70">Hold starts at 1.5× and speeds up as you slide down; this is the ceiling.</p>

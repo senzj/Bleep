@@ -32,9 +32,11 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 - Audio tags (title, artist, album, year, genre) are read in the browser and shown behind an info button; missing values read "Not provided by the user"
 - Identical chat audio uploads reuse the stored file, and a larger, higher-quality copy replaces the old one without duplicating storage
 - Five preset audio-player designs (classic card, slim player, pill, waveform card, and retro), selected in Preferences
-- Custom video chrome on posts: play/pause, seek bar, volume popover, collapsible playback-speed drawer, loop, picture-in-picture, and fullscreen
-- Tap a video to play or pause, or press Space on desktop; holding fast-forwards at the selected speed and keeps the speed chip on screen for the whole hold
-- Video autoplay follows your preference, and playback resumes where you stopped instead of restarting
+- Custom video chrome on posts: play/pause, seek bar with cached frame previews, volume popover, collapsible playback-speed drawer, loop, picture-in-picture, and fullscreen
+- Tap a video to play or pause, or press Space on desktop; holding fast-forwards and keeps the speed chip on screen for the whole hold, with ceilings by length: under 10 minutes caps at 2×, 10–30 minutes at 3×, 30–60 minutes at 3.5×, and an hour or more at 4×
+- Seek-preview thumbnails decode and cache the exact requested frame, including after seeking to the end of a clip, while fullscreen and feed-adopted videos keep the seek bar, skip gestures and indicators
+- Video autoplay follows your preference, and playback resumes where you stopped instead of restarting — including chat videos; existing accounts get position memory enabled on update
+- Post, comment and chat more-actions controls stay clear of video overlay buttons
 - Optional streaming media downloads with a live progress row instead of an apparently frozen browser download
 - Drag-and-drop media onto the bleep composer, comment and reply forms, chat composer, and bulletin note editors, with the same drop hint everywhere
 - Chat upload previews use square tiles so photos, videos and files line up instead of stretching into rectangles
@@ -132,6 +134,7 @@ The application is a Blade-first Laravel monolith. Vue 3 is used for selected in
 - Vue components live in `resources/js/vue`; `resources/js/app.js` mounts them only when the matching root element exists.
 - `resources/js/ui/toast.js` owns the shared toast host and exposes `window.showToast()` for page scripts.
 - Tailwind and DaisyUI are configured in `resources/css/app.css` with Tailwind v4's `@theme` and `@plugin` directives; page rules live in the `resources/css/{base,layout,components,bleep}` partials that `app.css` imports.
+- `vite.config.js` lists every CSS and JS asset under `resources/css` and `resources/js` so the hashed build always includes the complete stylesheet and script set; deployment mirrors `public/build` and verifies `manifest.json`.
 
 Request flow:
 

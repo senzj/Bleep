@@ -2,8 +2,37 @@
     "products": {
         "bleep": {
             "name": "Bleep",
-            "current": "2.9.0",
+            "current": "2.10.0",
             "releases": [
+                {
+                    "version": "2.10.0",
+                    "date": "2026-12-16",
+                    "title": "Sharper seek previews and faster, safer video playback",
+                    "summary": "Seek previews now decode and cache the exact frame under the pointer, fullscreen keeps skip, seek and fast-forward gestures for feed and viewer videos alike, and remembered positions finally stick across refreshes — including chat. Fast-forward ceilings follow video length, more-actions menus move clear of video controls, and the Vite config lists every CSS and JavaScript asset.",
+                    "changes": {
+                        "added": [
+                            "Seek-preview thumbnails decode and cache the requested frame, preload metadata on hover and keep showing the right frame near the end of a clip.",
+                            "Duration-based speed tiers: under 10 minutes caps at 2×, 10–30 minutes at 3×, 30–60 minutes at 3.5×, and 60 minutes or more at 4×, with matching preference options.",
+                            "Fullscreen and adopted feed videos keep the custom seek area, skip gestures and fast-forward indicators."
+                        ],
+                        "changed": [
+                            "Playback position memory is enabled by default and repaired for existing accounts, saves on tab hide and unload, and retries when metadata arrives late.",
+                            "Chat video players now save and restore playback positions like feed videos.",
+                            "Post, comment and chat more-actions controls sit clear of video overlay buttons.",
+                            "Holding fast-forward suppresses the native context menu on touch screens and respects the duration ceiling."
+                        ],
+                        "updated": [
+                            "The video hold-speed preference accepts decimal values from 2× to 4× and defaults to 4×.",
+                            "Vite lists every stylesheet and script under resources/css and resources/js so built assets are never left out."
+                        ],
+                        "optimized": [
+                            "Seek scrubbing coalesces pointer movement, reuses cached frames and resizes the hidden helper video without taking display space."
+                        ],
+                        "removed": [
+                            "The hidden display:none seek-preview helper and fastSeek path that could leave a spinner stuck or show the wrong frame."
+                        ]
+                    }
+                },
                 {
                     "version": "2.9.0",
                     "date": "2026-12-12",

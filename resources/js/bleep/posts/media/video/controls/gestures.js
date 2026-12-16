@@ -7,6 +7,8 @@
 // The inline feed tiles keep `pointer-events-none`, so this only runs where the
 // video actually receives input (the media viewer and players).
 
+import { maxRateForDuration } from '../rates.js';
+
 const DOUBLE_TAP_MS = 300;
 const HOLD_MS = 450;
 const MOVE_TOLERANCE = 12;
@@ -15,9 +17,6 @@ const MAX_BURST_SECONDS = 30;
 const RAMP_STEP = 0.5;
 const RAMP_PX = 40;
 const HOLD_BASE_RATE = 1.5;
-const MAX_RATE = 3;
-const SHORT_VIDEO_SECONDS = 300;
-const SHORT_MAX_RATE = 2;
 const KEY_TARGETS = new Set(['INPUT', 'SELECT', 'TEXTAREA']);
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -65,15 +64,9 @@ export const gestures = {
             if (element.parentElement !== target) target.appendChild(element);
         };
 
-        // Short clips cap at 2x so a 20-second video does not blur past in
-        // five seconds; anything five minutes or longer can reach MAX_RATE.
-        const durationCeiling = () => (
-            Number.isFinite(video.duration)
-            && video.duration > 0
-            && video.duration < SHORT_VIDEO_SECONDS
-                ? SHORT_MAX_RATE
-                : MAX_RATE
-        );
+        // Duration decides the ceiling: <10m caps at 2x, 10-30m at 3x,
+        // 30-60m at 3.5x and an hour or more at 4x.
+        const durationCeiling = () => maxRateForDuration(video.duration);
 
         // The saved preference may lower the ceiling but never raise it.
         const holdCeiling = () => {
@@ -110,8 +103,11 @@ export const gestures = {
                 feedback = document.createElement('div');
                 feedback.className = 'bleep-video-gesture-feedback';
                 feedback.setAttribute('aria-hidden', 'true');
-                attachOverlay(feedback);
             }
+
+            // The viewer can adopt this player into a new stage, so re-anchor
+            // the chip to the current shell on every show.
+            attachOverlay(feedback);
 
             // Text only: an icon made the old chip too large over the video.
             feedback.innerHTML = `<span class="bleep-video-gesture-indicator">${label}</span>`;
@@ -260,6 +256,14 @@ export const gestures = {
             video.currentTime = clamp(video.currentTime + direction * jump, 0, video.duration);
             showSkip(direction, jump);
         };
+
+        // A long-press hold on a touch screen would otherwise open the native
+        // context menu and cancel the gesture mid-hold.
+        video.addEventListener('contextmenu', (event) => {
+            if (holding || pressHadHold) {
+                event.preventDefault();
+            }
+        });
 
         video.addEventListener('pointerdown', (event) => {
             if (event.pointerType === 'mouse' && event.button !== 0) return;

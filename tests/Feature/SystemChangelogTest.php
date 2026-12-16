@@ -6,7 +6,7 @@ use App\Services\System\Changelog;
 it('reads separate version logs for Bleep and the bulletin board', function () {
     $changelog = app(Changelog::class);
 
-    expect($changelog->currentVersion())->toBe('2.9.0')
+    expect($changelog->currentVersion())->toBe('2.10.0')
         ->and($changelog->bulletinVersion())->toBe('1.1')
         ->and($changelog->currentVersion())->not->toBe($changelog->bulletinVersion())
         ->and($changelog->latest())->not->toBeNull()
@@ -26,7 +26,7 @@ it('shows both version logs in settings for signed-in users', function () {
         ->get(route('settings.system'))
         ->assertSuccessful()
         ->assertSee('Version log')
-        ->assertSee('v2.9.0')
+        ->assertSee('v2.10.0')
         ->assertSee('v1.1')
         ->assertSee('Bleep')
         ->assertSee('Bulletin board')
@@ -45,7 +45,7 @@ it('keeps the system changelog behind authentication', function () {
 it('keeps release announcements out of the guest feed', function () {
     $this->get('/')
         ->assertSuccessful()
-        ->assertDontSee('System Update v2.9.0')
+        ->assertDontSee('System Update v2.10.0')
         ->assertDontSee('Bulletin board patch: v1.1')
         ->assertDontSee('data-announcement="warning"', false)
         ->assertDontSee('data-announcement="update"', false);
@@ -57,7 +57,7 @@ it('shows release announcements as system notes in the signed-in feed', function
     $this->actingAs($user)
         ->get('/')
         ->assertSuccessful()
-        ->assertSee('System Update v2.9.0')
+        ->assertSee('System Update v2.10.0')
         ->assertSee('data-announcement="update"', false)
         ->assertSee('data-announcement="warning"', false);
 });

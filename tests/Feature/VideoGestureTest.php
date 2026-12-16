@@ -21,7 +21,7 @@ it('handles keyboard skips, holds and the vertical ramp', function () {
         ->toContain('RAMP_PX = 40')
         ->toContain('HOLD_BASE_RATE = 1.5')
         ->toContain('holdCeiling')
-        ->toContain('MAX_RATE = 3')
+        ->toContain('maxRateForDuration')
         ->toContain('touchAction');
 });
 
@@ -51,8 +51,8 @@ it('reads the saved hold preference but never exceeds the duration ceiling', fun
     $source = file_get_contents(resource_path('js/bleep/posts/media/video/controls/gestures.js'));
 
     expect($source)
-        ->toContain('MAX_RATE = 3')
-        ->toContain('const durationCeiling = () =>')
+        ->toContain("from '../rates.js'")
+        ->toContain('const durationCeiling = () => maxRateForDuration(video.duration)')
         ->toContain('Math.min(saved, ceiling)')
         ->toContain('video.playbackRate = rampedRate');
 });
@@ -82,16 +82,22 @@ it('does not treat a released hold as a tap', function () {
         ->toMatch('/if \(wasHolding\) \{[\s\S]*?lastTap = 0;[\s\S]*?return;/');
 });
 
-it('caps short videos at twice speed and long videos at three times', function () {
+it('caps playback speed by video duration', function () {
     $source = file_get_contents(resource_path('js/bleep/posts/media/video/controls/gestures.js'));
+    $rates = file_get_contents(resource_path('js/bleep/posts/media/video/rates.js'));
 
     expect($source)
-        ->toContain('SHORT_VIDEO_SECONDS = 300')
-        ->toContain('SHORT_MAX_RATE = 2')
-        ->toContain('MAX_RATE = 3')
+        ->toContain('maxRateForDuration(video.duration)')
         ->toContain('durationCeiling')
-        ->toMatch('/video\.duration\s*<\s*SHORT_VIDEO_SECONDS/')
         ->toContain('RAMP_STEP = 0.5');
+
+    expect($rates)
+        ->toContain('maxRateForDuration')
+        ->toContain('600')
+        ->toContain('1800')
+        ->toContain('3600')
+        ->toContain('3.5')
+        ->toContain('4');
 });
 
 it('shows a top-centre drag-down hint while holding', function () {

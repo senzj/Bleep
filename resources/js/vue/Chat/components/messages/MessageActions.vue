@@ -70,52 +70,7 @@ const emit = defineEmits([
         class="absolute top-1/2 -translate-y-1/2 z-30 hidden md:flex items-center opacity-0 group-hover/msg:opacity-100 transition-opacity duration-150 gap-0.5 align-middle"
         :class="mine ? 'right-full mr-1' : 'left-full ml-1'"
     >
-        <!-- Reaction -->
-        <div class="relative">
-            <button
-                type="button"
-                class="p-1 rounded-full bg-base-content/10 hover:bg-base-content/20 transition-colors cursor-pointer"
-                aria-label="Add reaction"
-                title="Add reaction"
-                @click.stop="emit('toggle-emoji-picker')"
-            >
-                <LucideIcons name="smile" class="h-4 w-4 opacity-60" />
-            </button>
-            <!-- Desktop emoji picker dropdown -->
-            <div
-                v-if="showEmojiPicker"
-                class="absolute bottom-full mb-1 z-50 flex items-center gap-1 rounded-xl border border-base-300 bg-base-100 p-1.5 shadow-xl"
-                :class="mine ? 'right-0' : 'left-0'"
-            >
-                <button
-                    v-for="emoji in quickEmojis"
-                    :key="emoji"
-                    type="button"
-                    class="text-lg hover:scale-125 transition-transform px-0.5"
-                    @click="emit('react', emoji)"
-                >{{ emoji }}</button>
-                <button
-                    type="button"
-                    class="ml-0.5 flex h-6 w-6 items-center justify-center rounded-full border border-base-300 text-base leading-none text-base-content/70 transition hover:bg-base-200"
-                    aria-label="More reactions"
-                    title="More reactions"
-                    @click.stop="emit('open-reaction-picker')"
-                >+</button>
-            </div>
-        </div>
-
-        <!-- Reply -->
-        <button
-            type="button"
-            class="p-1 rounded-full bg-base-content/10 hover:bg-base-content/20 transition-colors cursor-pointer"
-            aria-label="Reply"
-            title="Reply"
-            @click.stop="emit('reply')"
-        >
-            <LucideIcons name="reply" class="h-4 w-4 opacity-60" />
-        </button>
-
-        <!-- Ellipsis menu — every message, with owner-only rows gated inside -->
+        <!-- Ellipsis menu - every message, with owner-only rows gated inside -->
         <div class="relative">
             <button
                 type="button"
@@ -156,6 +111,51 @@ const emit = defineEmits([
                     <LucideIcons name="trash-2" class="h-3.5 w-3.5" />
                     Delete
                 </button>
+            </div>
+        </div>
+
+        <!-- Reply -->
+        <button
+            type="button"
+            class="p-1 rounded-full bg-base-content/10 hover:bg-base-content/20 transition-colors cursor-pointer"
+            aria-label="Reply"
+            title="Reply"
+            @click.stop="emit('reply')"
+        >
+            <LucideIcons name="reply" class="h-4 w-4 opacity-60" />
+        </button>
+
+        <!-- Reaction -->
+        <div class="relative">
+            <button
+                type="button"
+                class="p-1 rounded-full bg-base-content/10 hover:bg-base-content/20 transition-colors cursor-pointer"
+                aria-label="Add reaction"
+                title="Add reaction"
+                @click.stop="emit('toggle-emoji-picker')"
+            >
+                <LucideIcons name="smile" class="h-4 w-4 opacity-60" />
+            </button>
+            <!-- Desktop emoji picker dropdown -->
+            <div
+                v-if="showEmojiPicker"
+                class="absolute bottom-full mb-1 z-50 flex items-center gap-1 rounded-xl border border-base-300 bg-base-100 p-1.5 shadow-xl"
+                :class="mine ? 'right-0' : 'left-0'"
+            >
+                <button
+                    v-for="emoji in quickEmojis"
+                    :key="emoji"
+                    type="button"
+                    class="text-lg hover:scale-125 transition-transform px-0.5"
+                    @click="emit('react', emoji)"
+                >{{ emoji }}</button>
+                <button
+                    type="button"
+                    class="ml-0.5 flex h-6 w-6 items-center justify-center rounded-full border border-base-300 text-base leading-none text-base-content/70 transition hover:bg-base-200"
+                    aria-label="More reactions"
+                    title="More reactions"
+                    @click.stop="emit('open-reaction-picker')"
+                >+</button>
             </div>
         </div>
     </div>

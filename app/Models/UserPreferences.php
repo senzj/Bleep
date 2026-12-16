@@ -70,7 +70,7 @@ class UserPreferences extends Model
         'audio_player_style' => 'string',
         'chat_theme' => 'array',
         'video_skip_seconds' => 'integer',
-        'video_hold_speed' => 'integer',
+        'video_hold_speed' => 'float',
 
         'show_nsfw' => 'boolean',
         'blur_nsfw_media' => 'boolean',
@@ -127,7 +127,7 @@ class UserPreferences extends Model
             'audio_player_style' => 'default',
             'chat_theme' => null,
             'video_skip_seconds' => 10,
-            'video_hold_speed' => 2,
+            'video_hold_speed' => 4,
 
             // Content preferences
             'show_nsfw' => false,

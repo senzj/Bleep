@@ -2,6 +2,8 @@
 // The fullscreen action lives in its own control; this menu deliberately omits
 // it so the short inline menu never scrolls.
 
+import { maxRateForDuration } from '../rates.js';
+
 // Filenames can arrive percent-encoded; a malformed escape must not take the
 // whole control down.
 const decodeName = (value) => {
@@ -12,7 +14,7 @@ const decodeName = (value) => {
     }
 };
 
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 3.5, 4];
 const SKIP_STEPS = [5, 10, 15, 30];
 
 // Guests have no account row, so their choices live in the browser.
@@ -115,10 +117,20 @@ export const settings = {
         };
 
         const syncSpeed = () => {
-            const rate = Number(video.playbackRate) || 1;
+            const limit = maxRateForDuration(video.duration);
+            const requested = Number(video.playbackRate) || 1;
+            const rate = requested > limit + 0.001 ? limit : requested;
+
+            if (rate !== requested) {
+                video.playbackRate = rate;
+            }
 
             speedButtons.forEach((button) => {
-                const active = Math.abs(Number(button.dataset.videoSpeed) - rate) < 0.01;
+                const option = Number(button.dataset.videoSpeed);
+                const allowed = option <= limit + 0.001;
+                const active = allowed && Math.abs(option - rate) < 0.01;
+
+                button.classList.toggle('hidden', !allowed);
                 button.classList.toggle('is-active', active);
                 button.setAttribute('aria-checked', active ? 'true' : 'false');
             });
@@ -364,6 +376,8 @@ export const settings = {
         video.addEventListener('enterpictureinpicture', syncPip);
         video.addEventListener('leavepictureinpicture', syncPip);
         video.addEventListener('ratechange', syncSpeed);
+        video.addEventListener('loadedmetadata', syncSpeed);
+        video.addEventListener('durationchange', syncSpeed);
 
         syncSettingsMenu();
     },

@@ -71,7 +71,7 @@
         $resumeMediaOnView = $preferences?->resume_media_on_view ?? false;
         $rememberMediaPosition = $preferences?->remember_media_position ?? true;
         $videoSkipSeconds = $preferences?->video_skip_seconds ?? 10;
-        $videoHoldSpeed = $preferences?->video_hold_speed ?? 2;
+        $videoHoldSpeed = $preferences?->video_hold_speed ?? 4;
     @endphp
 
     <body class="min-h-screen flex flex-col font-sans bg-base-300 text-base-content"

@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import LucideIcons from '../../../LucideIcons.vue';
 import { attachCustomVideoControls } from '../../../../bleep/posts/media/video/controls/index.js';
+import { bindPlaybackPolicy } from '../../../../bleep/posts/media/video/autoplay.js';
+import { bindPersistence, saveVideoPosition } from '../../../../bleep/posts/media/video/persistence.js';
 import '../../../../bleep/posts/media/visibility.js';
 
 const props = defineProps({
@@ -59,6 +61,13 @@ onMounted(() => {
 		try {
 			attachCustomVideoControls(video);
 			window.bleepMediaPolicy?.attachPlayerControls(video);
+
+			if (video.dataset.playerBound !== '1') {
+				video.dataset.playerBound = '1';
+				bindPlaybackPolicy(video);
+				bindPersistence(video);
+			}
+
 			customControlsReady.value = video.dataset.customControls === '1';
 		} catch (error) {
 			console.error('[chat-video] custom controls failed', error);
@@ -130,6 +139,7 @@ const onEnded = () => { isPlaying.value = false; };
 onUnmounted(() => {
 	const video = videoRef.value;
 
+	if (video) saveVideoPosition(video);
 	video?.pause();
 	video?.parentElement?.querySelector('[data-video-controls]')?.remove();
 	visibility?.disconnect();

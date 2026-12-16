@@ -291,16 +291,38 @@
     transition: opacity 100ms ease;
 }
 
+/* The helper video stays in the layout (opacity: 0) so the browser keeps a
+   sized surface to decode into, while the captured frame is visible above it. */
 .bleep-video-preview video {
-    display: none;
     width: 100%;
     aspect-ratio: var(--preview-ratio);
     object-fit: cover;
     background: #000;
+    opacity: 0;
+    pointer-events: none;
 }
 
-.bleep-video-preview.has-frame video {
+.bleep-video-preview__frame {
+    position: absolute;
+    inset: 0;
+    display: none;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #000;
+    pointer-events: none;
+}
+
+.bleep-video-preview.has-frame .bleep-video-preview__frame {
     display: block;
+}
+
+/* Before the first frame, take the helper video out of flow so the loading
+   chip stays compact while the decoder still has a sized surface. */
+.bleep-video-preview:not(.has-frame) video {
+    position: absolute;
+    width: 7rem;
+    height: auto;
 }
 
 /* No frame yet: show just a small time chip instead of a black box. */
@@ -449,7 +471,9 @@
 .bleep-video-shell:fullscreen,
 .bleep-video-shell:-webkit-full-screen,
 [data-media-index]:fullscreen,
-[data-media-index]:-webkit-full-screen {
+[data-media-index]:-webkit-full-screen,
+#media-modal-video-stage:fullscreen,
+#media-modal-video-stage:-webkit-full-screen {
     display: flex;
     width: 100vw;
     height: 100vh;
@@ -486,6 +510,13 @@
 [data-media-index]:fullscreen .media-skeleton,
 [data-media-index]:fullscreen [data-media-overflow] {
     display: none !important;
+}
+
+#media-modal-video-stage:fullscreen,
+#media-modal-video-stage:-webkit-full-screen {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .bleep-video-shell:fullscreen .bleep-video-hold-hint {
@@ -556,6 +587,6 @@ video:-webkit-full-screen {
     margin: -0.5rem 0 0 -0.5rem;
 }
 
-.bleep-video-preview.has-frame.is-loading video {
+.bleep-video-preview.has-frame.is-loading .bleep-video-preview__frame {
     opacity: 0.55;
 }

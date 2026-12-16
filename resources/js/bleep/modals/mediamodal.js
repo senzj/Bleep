@@ -14,6 +14,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const loader = document.getElementById('media-modal-loader');
     const fullscreenBtn = document.getElementById('media-modal-fullscreen');
 
+    if (videoStage) {
+        videoStage.classList.add('bleep-video-shell');
+    }
+
     const syncFullscreenIcon = () => {
         if (!fullscreenBtn) return;
 
