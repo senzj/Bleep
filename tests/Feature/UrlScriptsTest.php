@@ -42,3 +42,9 @@ it('documents every optimize action', function () {
         ->and($source)->toContain("'storage-link'")
         ->and($source)->toContain("'cache'");
 });
+
+it('restricts the migration script to maintenance mode', function () {
+    $source = (string) file_get_contents(public_path('scripts/run-migrate.php'));
+
+    expect($source)->toContain('requiresMaintenance: true');
+});

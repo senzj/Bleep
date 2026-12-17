@@ -339,7 +339,7 @@ Ponytail's OpenCode plugin and always-on ruleset are intentionally not enabled. 
 
 The GitHub Actions workflow in `.github/workflows/deployment.yml` runs the Pest suite first and only deploys if it passes. The deploy job then builds frontend assets and uploads the repository over FTP when `main` is updated. It excludes `.env` files, Git metadata, tests, and some storage paths, but it does not run migrations.
 
-Before releasing schema changes, run migrations against the production database. Ensure the host supports the storage link, writable storage directories, the PHP GD extension (for resized images), queue processing, and a long-running Reverb process if real-time chat is required on the free hosting plan. If the host cannot keep Reverb running, chat needs an external websocket service or a fallback strategy.
+Before releasing schema changes, enable maintenance mode (in the admin System page, or set `MAINTENANCE_MODE=true` in `.env`), then open `/scripts/run-migrate.php?key=<secret>` using the key from `SCRIPT_SECRET_KEY` (or the legacy `MIGRATION_SECRET_KEY`). The script refuses to run unless maintenance mode is enabled; turn maintenance mode off once migrations finish. Ensure the host supports the storage link, writable storage directories, the PHP GD extension (for resized images), queue processing, and a long-running Reverb process if real-time chat is required on the free hosting plan. If the host cannot keep Reverb running, chat needs an external websocket service or a fallback strategy.
 
 The `.agents` directory and `skills-lock.json` are development files. Decide whether to commit them; if they are committed, consider excluding `.agents/**` from the FTP deployment to avoid uploading tooling to production.
 

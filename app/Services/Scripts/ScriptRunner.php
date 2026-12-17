@@ -31,6 +31,7 @@ class ScriptRunner
         string $configKey = 'scripts.task_key',
         bool $heartbeat = false,
         ?int $timeout = null,
+        bool $requiresMaintenance = false,
     ): array {
         $startedAt = now();
         $started = microtime(true);
@@ -46,6 +47,12 @@ class ScriptRunner
         if (! is_string($providedKey) || $providedKey === '' || ! hash_equals($configuredKey, $providedKey)) {
             return $this->finish($task, $startedAt, $started, 'forbidden', 403, [
                 'Unauthorized: invalid or missing key.',
+            ]);
+        }
+
+        if ($requiresMaintenance && ! (bool) config('app.maintenance_mode.enabled', false)) {
+            return $this->finish($task, $startedAt, $started, 'error', 409, [
+                'This task can only run while maintenance mode is enabled. Enable maintenance mode and try again.',
             ]);
         }
 

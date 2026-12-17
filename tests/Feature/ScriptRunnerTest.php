@@ -55,6 +55,38 @@ it('refuses to run when the key is not configured', function () {
         ->and($result['message'])->toContain('SCRIPT_SECRET_KEY');
 });
 
+it('refuses a maintenance-only task while maintenance mode is off', function () {
+    config(array_merge(scriptConfig(), ['app.maintenance_mode.enabled' => false]));
+
+    $result = scriptRunner()->handle(
+        task: 'migrate',
+        commands: [['command' => 'cache:clear']],
+        providedKey: 'test-script-key',
+        requiresMaintenance: true,
+    );
+
+    expect($result['status'])->toBe('error')
+        ->and($result['http'])->toBe(409)
+        ->and($result['message'])->toContain('maintenance mode')
+        ->and($result['commands'])->toBe([]);
+});
+
+it('allows a maintenance-only task while maintenance mode is on', function () {
+    config(array_merge(scriptConfig(), ['app.maintenance_mode.enabled' => true]));
+
+    $result = scriptRunner()->handle(
+        task: 'migrate',
+        commands: [['command' => 'cache:clear']],
+        providedKey: 'test-script-key',
+        requiresMaintenance: true,
+    );
+
+    expect($result['status'])->toBe('ok')
+        ->and($result['http'])->toBe(200)
+        ->and($result['commands'])->toHaveCount(1)
+        ->and($result['commands'][0]['exit_code'])->toBe(0);
+});
+
 it('runs the configured commands and records them', function () {
     config(scriptConfig());
 
