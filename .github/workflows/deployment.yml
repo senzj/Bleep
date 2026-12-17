@@ -104,6 +104,8 @@ jobs:
               **/tests/**
               **/storage/logs/**
               **/storage/framework/cache/**
+              # FTP rejects the maintenance-image upload; preserve the existing server copies.
+              public/images/maintenance/**
               **/.ftp-deploy-sync-state.json
 
               # Local environment / secrets
