@@ -141,7 +141,7 @@ jobs:
           set cmd:fail-exit true
           mirror -R --transfer-all --delete --no-perms --verbose public/build /htdocs/public/build
           put public/build/manifest.json -o /htdocs/public/build/manifest.json
-          get -o /tmp/remote-manifest.json /htdocs/public/build/manifest.json
+          get /htdocs/public/build/manifest.json -o /tmp/remote-manifest.json
           rm -r -f /htdocs/.git
           bye
           EOF
