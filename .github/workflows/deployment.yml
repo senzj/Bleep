@@ -99,8 +99,7 @@ jobs:
               # Node development dependencies
               **/node_modules/**
 
-              # Laravel / PHP development dependencies
-              **/vendor/**
+              # Laravel test files
               **/tests/**
               **/storage/logs/**
               **/storage/framework/cache/**
