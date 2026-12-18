@@ -1,5 +1,4 @@
 name: Inspect Remote FTP
-
 on:
   workflow_dispatch:
 
@@ -7,48 +6,24 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect remote deployment state
+      - name: Inspect remote
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
-          set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq lftp
           lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF'
           set ftp:ssl-allow no
           set ftp:passive-mode on
-          set net:max-retries 2
           set cmd:fail-exit false
-          echo '=== /htdocs ==='
-          cls -la /htdocs/
-          echo '=== /htdocs/public ==='
-          cls -la /htdocs/public/
-          echo '=== key remote files ==='
-          cls -la /htdocs/vendor/autoload.php /htdocs/vendor/composer/autoload_real.php /htdocs/public/index.php /htdocs/.htaccess /htdocs/artisan
-          echo '=== storage/app/geoip ==='
-          cls -la /htdocs/storage/app/geoip/
-          echo '=== bootstrap/cache ==='
-          cls -la /htdocs/bootstrap/cache/
-          echo '=== storage/framework ==='
-          cls -la /htdocs/storage/framework/
-          echo '=== storage/logs ==='
-          cls -la /htdocs/storage/logs/
-          get /htdocs/.env -o /tmp/remote.env
+          cls -l /htdocs/storage/framework
+          cls -l /htdocs/storage/logs
+          cls -l /htdocs/public/build
+          cls -l /htdocs/vendor/composer/platform_check.php
+          cls -l /htdocs/bootstrap/cache
+          get /htdocs/storage/logs/laravel.log -o /tmp/laravel.log
           bye
           EOF
-          echo '=== .env flags (values hidden) ==='
-          while IFS='=' read -r key value; do
-            case "$key" in
-              APP_NAME|APP_ENV|APP_DEBUG|APP_KEY|APP_URL|DB_CONNECTION|DB_DATABASE|DB_USERNAME|DB_PASSWORD|SESSION_DRIVER|CACHE_STORE|QUEUE_CONNECTION|BROADCAST_CONNECTION|FILESYSTEM_DISK|SCRIPTS_TASK_KEY)
-                if [ -z "$value" ]; then
-                  echo "$key=EMPTY"
-                elif [ "$key" = "APP_KEY" ]; then
-                  echo "$key=SET length=${#value} prefix=${value:0:7}"
-                else
-                  echo "$key=SET length=${#value}"
-                fi
-                ;;
-            esac
-          done < /tmp/remote.env
-          echo "total_env_lines=$(wc -l < /tmp/remote.env)"
+          echo "=== laravel.log (tail) ==="
+          tail -n 80 /tmp/laravel.log || true
