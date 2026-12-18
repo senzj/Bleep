@@ -7,7 +7,7 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: List remote files
+      - name: Inspect remote deployment state
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
@@ -24,7 +24,31 @@ jobs:
           cls -la /htdocs/
           echo '=== /htdocs/public ==='
           cls -la /htdocs/public/
-          echo '=== /htdocs/vendor ==='
-          cls -la /htdocs/vendor/
+          echo '=== key remote files ==='
+          cls -la /htdocs/vendor/autoload.php /htdocs/vendor/composer/autoload_real.php /htdocs/public/index.php /htdocs/.htaccess /htdocs/artisan
+          echo '=== storage/app/geoip ==='
+          cls -la /htdocs/storage/app/geoip/
+          echo '=== bootstrap/cache ==='
+          cls -la /htdocs/bootstrap/cache/
+          echo '=== storage/framework ==='
+          cls -la /htdocs/storage/framework/
+          echo '=== storage/logs ==='
+          cls -la /htdocs/storage/logs/
+          get /htdocs/.env -o /tmp/remote.env
           bye
           EOF
+          echo '=== .env flags (values hidden) ==='
+          while IFS='=' read -r key value; do
+            case "$key" in
+              APP_NAME|APP_ENV|APP_DEBUG|APP_KEY|APP_URL|DB_CONNECTION|DB_DATABASE|DB_USERNAME|DB_PASSWORD|SESSION_DRIVER|CACHE_STORE|QUEUE_CONNECTION|BROADCAST_CONNECTION|FILESYSTEM_DISK|SCRIPTS_TASK_KEY)
+                if [ -z "$value" ]; then
+                  echo "$key=EMPTY"
+                elif [ "$key" = "APP_KEY" ]; then
+                  echo "$key=SET length=${#value} prefix=${value:0:7}"
+                else
+                  echo "$key=SET length=${#value}"
+                fi
+                ;;
+            esac
+          done < /tmp/remote.env
+          echo "total_env_lines=$(wc -l < /tmp/remote.env)"
