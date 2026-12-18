@@ -1,0 +1,143 @@
+name: Recover Remote Site
+on:
+  workflow_dispatch:
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, intl, openssl, pdo, bcmath
+          coverage: none
+
+      - name: Install production Composer dependencies
+        run: composer install --no-dev --optimize-autoloader --prefer-dist --no-interaction
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.18.0'
+
+      - name: Build frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Download GeoIP database
+        run: |
+          set -euo pipefail
+          mkdir -p storage/app/geoip
+          for month in "$(date +%Y-%m)" "$(date -d 'last month' +%Y-%m)"; do
+            if curl -fsSL "https://download.db-ip.com/free/dbip-city-lite-$month.mmdb.gz" | gunzip > storage/app/geoip/dbip-city-lite.mmdb; then
+              break
+            fi
+          done
+          test -s storage/app/geoip/dbip-city-lite.mmdb
+
+      - name: Build deployment archive
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/recover /tmp/recovery.zip
+          mkdir -p /tmp/recover
+          git archive HEAD | tar -x -C /tmp/recover
+          rm -rf /tmp/recover/.github /tmp/recover/.git /tmp/recover/tests /tmp/recover/docs \
+            /tmp/recover/.agents /tmp/recover/.omo /tmp/recover/.playwright-mcp \
+            /tmp/recover/.superpowers /tmp/recover/public/diag.php
+          cp -a vendor /tmp/recover/vendor
+          mkdir -p /tmp/recover/public/build
+          cp -a public/build/. /tmp/recover/public/build/
+          mkdir -p /tmp/recover/storage/app/geoip
+          cp storage/app/geoip/dbip-city-lite.mmdb /tmp/recover/storage/app/geoip/dbip-city-lite.mmdb
+          rm -f /tmp/recover/.env /tmp/recover/.env.backup /tmp/recover/public/hot
+          cd /tmp/recover
+          zip -r -q /tmp/recovery.zip .
+          ls -lh /tmp/recovery.zip
+          unzip -l /tmp/recovery.zip | tail -n 3
+          test -f /tmp/recover/vendor/autoload.php
+          test -f /tmp/recover/public/index.php
+          test -f /tmp/recover/public/build/manifest.json
+
+      - name: Create restore endpoint
+        run: |
+          cat > /tmp/restore.php <<'PHP'
+          <?php
+          declare(strict_types=1);
+          $token = 'e41f8c2d9b7a4e6f1c3d5a8b0e2f4c6d';
+          if (! hash_equals($token, (string) ($_GET['token'] ?? ''))) {
+              http_response_code(404);
+              exit('Not found');
+          }
+          header('Content-Type: application/json; charset=UTF-8');
+          header('Cache-Control: no-store');
+          ignore_user_abort(true);
+          @set_time_limit(0);
+          $root = dirname(__DIR__);
+          $archive = $root . '/recovery.zip';
+          $out = [
+              'archive_exists' => is_file($archive),
+              'archive_size' => is_file($archive) ? filesize($archive) : null,
+              'zip_loaded' => class_exists('ZipArchive'),
+          ];
+          if (! is_file($archive)) {
+              echo json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+              exit;
+          }
+          $zip = new ZipArchive();
+          $open = $zip->open($archive);
+          $out['open_result'] = $open;
+          if ($open === true) {
+              $out['num_files'] = $zip->numFiles;
+              $out['extract_ok'] = $zip->extractTo($root);
+              $zip->close();
+              @chmod($root . '/storage', 0775);
+              @chmod($root . '/storage/app', 0775);
+              @chmod($root . '/storage/app/public', 0775);
+              @chmod($root . '/storage/framework', 0775);
+              @chmod($root . '/storage/framework/cache', 0775);
+              @chmod($root . '/storage/framework/cache/data', 0775);
+              @chmod($root . '/storage/framework/sessions', 0775);
+              @chmod($root . '/storage/framework/views', 0775);
+              @chmod($root . '/storage/logs', 0775);
+              @chmod($root . '/bootstrap/cache', 0775);
+              @chmod($root . '/storage/app/geoip', 0775);
+              @chmod($root . '/storage/app/geoip/dbip-city-lite.mmdb', 0644);
+          }
+          $out['key_files'] = [
+              'vendor/autoload.php' => is_file($root . '/vendor/autoload.php') ? filesize($root . '/vendor/autoload.php') : null,
+              'public/index.php' => is_file($root . '/public/index.php') ? filesize($root . '/public/index.php') : null,
+              '.htaccess' => is_file($root . '/.htaccess') ? filesize($root . '/.htaccess') : null,
+              'public/.htaccess' => is_file($root . '/public/.htaccess') ? filesize($root . '/public/.htaccess') : null,
+              'artisan' => is_file($root . '/artisan') ? filesize($root . '/artisan') : null,
+              'bootstrap/app.php' => is_file($root . '/bootstrap/app.php') ? filesize($root . '/bootstrap/app.php') : null,
+              'public/build/manifest.json' => is_file($root . '/public/build/manifest.json') ? filesize($root . '/public/build/manifest.json') : null,
+              'storage/app/geoip/dbip-city-lite.mmdb' => is_file($root . '/storage/app/geoip/dbip-city-lite.mmdb') ? filesize($root . '/storage/app/geoip/dbip-city-lite.mmdb') : null,
+              '.env' => is_file($root . '/.env') ? filesize($root . '/.env') : null,
+          ];
+          echo json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+          PHP
+
+      - name: Upload archive and restore endpoint
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp
+          lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF'
+          set ftp:ssl-allow no
+          set ftp:passive-mode on
+          set net:max-retries 3
+          set cmd:fail-exit true
+          put /tmp/recovery.zip -o /htdocs/recovery.zip
+          put /tmp/restore.php -o /htdocs/public/restore.php
+          cls -l /htdocs/recovery.zip
+          bye
+          EOF
