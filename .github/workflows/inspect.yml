@@ -1,15 +1,16 @@
-name: Inspect Remote FTP
+name: Cleanup Remote Recovery Artifacts
+
 on:
   workflow_dispatch:
 
 jobs:
-  inspect:
+  cleanup:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Inspect remote
+      - name: Remove temporary remote files and deploy script fix
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
@@ -17,75 +18,18 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq lftp
-          cat > /tmp/probe.php <<'PHP'
-          <?php
-          declare(strict_types=1);
-          if (! hash_equals('e41f8c2d9b7a4e6f1c3d5a8b0e2f4c6d', (string) ($_GET['token'] ?? ''))) {
-              http_response_code(404);
-              exit('Not found');
-          }
-          header('Content-Type: application/json; charset=UTF-8');
-          header('Cache-Control: no-store');
-          $root = dirname(__DIR__);
-          $result = [
-              'php' => PHP_VERSION,
-              'doc_root' => $_SERVER['DOCUMENT_ROOT'] ?? null,
-              'extensions' => [
-                  'phar' => extension_loaded('phar'),
-                  'zlib' => extension_loaded('zlib'),
-                  'zip' => extension_loaded('zip'),
-                  'openssl' => extension_loaded('openssl'),
-                  'gd' => extension_loaded('gd'),
-              ],
-              'classes' => [
-                  'PharData' => class_exists('PharData'),
-                  'ZipArchive' => class_exists('ZipArchive'),
-              ],
-              'functions' => [
-                  'proc_open' => function_exists('proc_open'),
-                  'shell_exec' => function_exists('shell_exec'),
-                  'symlink' => function_exists('symlink'),
-                  'allow_url_fopen' => (bool) ini_get('allow_url_fopen'),
-              ],
-              'paths' => [
-                  'storage/app/public' => is_dir($root.'/storage/app/public'),
-                  'storage/app/public/bleep' => is_dir($root.'/storage/app/public/bleep'),
-                  'public/storage' => is_link($root.'/public/storage') || is_dir($root.'/public/storage'),
-                  'public/storage_target' => is_link($root.'/public/storage') ? readlink($root.'/public/storage') : null,
-                  'vendor/autoload.php' => is_file($root.'/vendor/autoload.php') ? filesize($root.'/vendor/autoload.php') : null,
-                  'public/index.php' => is_file($root.'/public/index.php') ? filesize($root.'/public/index.php') : null,
-                  'bootstrap/cache' => array_values(array_map('basename', glob($root.'/bootstrap/cache/*.php') ?: [])),
-              ],
-          ];
-          echo json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-          PHP
           lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF'
           set ftp:ssl-allow no
           set ftp:passive-mode on
-          set net:max-retries 2
+          set net:max-retries 3
           set cmd:fail-exit false
-          echo '=== /htdocs ==='
-          cls -la /htdocs/
-          echo '=== /htdocs/public ==='
+          put public/scripts/composer-install.php -o /htdocs/public/scripts/composer-install.php
+          rm -f /htdocs/recovery.zip
+          rm -r -f /htdocs/recovery-parts
+          rm -f /htdocs/public/restore.php
+          rm -f /htdocs/public/probe.php
+          rm -f /htdocs/public/diag.php
           cls -la /htdocs/public/
-          echo '=== /htdocs/storage ==='
           cls -la /htdocs/storage/
-          echo '=== /htdocs/storage/app ==='
-          cls -la /htdocs/storage/app/
-          echo '=== /htdocs/storage/app/public ==='
-          cls -la /htdocs/storage/app/public/
-          echo '=== /htdocs/storage/app/geoip ==='
-          cls -la /htdocs/storage/app/geoip/
-          echo '=== /htdocs/public/storage ==='
-          cls -la /htdocs/public/storage
-          echo '=== /htdocs/public/build ==='
-          cls -la /htdocs/public/build/
-          echo '=== /htdocs/vendor ==='
-          cls -la /htdocs/vendor/
-          echo '=== /htdocs/bootstrap/cache ==='
-          cls -la /htdocs/bootstrap/cache/
-          echo '=== /htdocs/storage/logs ==='
-          cls -la /htdocs/storage/logs/
-          put /tmp/probe.php -o /htdocs/public/probe.php
           bye
           EOF

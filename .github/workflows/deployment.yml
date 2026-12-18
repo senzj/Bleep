@@ -3,9 +3,9 @@ name: Deployment to Hosting
 on:
   workflow_dispatch:
 
-# Must match (or be lower than) the PHP version your host runs
+# Composer dependencies require PHP 8.4.1+; the host runs PHP 8.4.28.
 env:
-  PHP_VERSION: '8.3'
+  PHP_VERSION: '8.4'
 
 concurrency:
   group: deploy

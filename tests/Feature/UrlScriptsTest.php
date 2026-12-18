@@ -48,3 +48,18 @@ it('restricts the migration script to maintenance mode', function () {
 
     expect($source)->toContain('requiresMaintenance: true');
 });
+
+it('keeps composer-install as a standalone URL script', function () {
+    $source = (string) file_get_contents(public_path('scripts/composer-install.php'));
+
+    expect(substr_count($source, '<?php'))->toBe(1)
+        ->and($source)->toStartWith('<?php')
+        ->and($source)->not->toContain('namespace App\\Console\\Commands')
+        ->and($source)->not->toContain('class InstallComposerDependencies')
+        ->and($source)->toContain('SCRIPT_SECRET_KEY')
+        ->and($source)->toContain('CACHE_CLEAR_SECRET')
+        ->and($source)->toContain('HTTP_X_SCRIPT_KEY')
+        ->and($source)->toContain('composer-stable.phar')
+        ->and($source)->toContain("'--no-dev' => true")
+        ->and($source)->toContain("'--no-scripts' => true");
+});
