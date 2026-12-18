@@ -28,19 +28,3 @@ jobs:
           cls -la /htdocs/vendor/
           bye
           EOF
-      - name: Count and shallow-list remote files
-        env:
-          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
-          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-        run: |
-          set -euo pipefail
-          lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF' > /tmp/ftp-inventory.txt
-          set ftp:ssl-allow no
-          set ftp:passive-mode on
-          set net:max-retries 2
-          set cmd:fail-exit false
-          find /htdocs
-          bye
-          EOF
-          wc -l /tmp/ftp-inventory.txt
-          head -200 /tmp/ftp-inventory.txt
