@@ -63,6 +63,10 @@ jobs:
           test -f /tmp/recover/vendor/autoload.php
           test -f /tmp/recover/public/index.php
           test -f /tmp/recover/public/build/manifest.json
+          rm -rf /tmp/chunks
+          mkdir -p /tmp/chunks
+          split -b 5M -d -a 3 /tmp/recovery.zip /tmp/chunks/recovery.zip.part-
+          ls -lh /tmp/chunks
 
       - name: Create restore endpoint
         run: |
@@ -85,6 +89,31 @@ jobs:
               'archive_size' => is_file($archive) ? filesize($archive) : null,
               'zip_loaded' => class_exists('ZipArchive'),
           ];
+          if (! is_file($archive)) {
+              $parts = glob($root . '/recovery-parts/recovery.zip.part-*') ?: [];
+              sort($parts);
+              $out['parts_found'] = count($parts);
+              if ($parts !== []) {
+                  $handle = fopen($archive, 'wb');
+                  if ($handle !== false) {
+                      foreach ($parts as $part) {
+                          $in = fopen($part, 'rb');
+                          if ($in !== false) {
+                              stream_copy_to_stream($in, $handle);
+                              fclose($in);
+                          }
+                      }
+                      fclose($handle);
+                      @chmod($archive, 0644);
+                      $out['reassembled_size'] = filesize($archive);
+                      foreach ($parts as $part) {
+                          @unlink($part);
+                      }
+                  }
+                  $out['archive_exists'] = is_file($archive);
+                  $out['archive_size'] = is_file($archive) ? filesize($archive) : null;
+              }
+          }
           if (! is_file($archive)) {
               echo json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
               exit;
@@ -136,8 +165,11 @@ jobs:
           set ftp:passive-mode on
           set net:max-retries 3
           set cmd:fail-exit true
-          put /tmp/recovery.zip -o /htdocs/recovery.zip
+          mkdir -p /htdocs/recovery-parts
+          cd /htdocs/recovery-parts
+          mput /tmp/chunks/recovery.zip.part-*
           put /tmp/restore.php -o /htdocs/public/restore.php
-          cls -l /htdocs/recovery.zip
+          cls -la /htdocs/
+          cls -la /htdocs/recovery-parts/
           bye
           EOF
