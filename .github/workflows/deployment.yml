@@ -103,7 +103,7 @@ jobs:
               # vendor/ is installed above and must be deployed: the host has no
               # Composer/SSH access, and the application cannot boot without it.
               **/tests/**
-              **/storage/logs/**
+              # **/storage/logs/**
               **/storage/framework/cache/**
               # FTP rejects the maintenance-image upload; preserve the existing server copies.
               public/images/maintenance/**
@@ -111,7 +111,7 @@ jobs:
 
               # Local environment / secrets
               **/.env
-              **/.env.*
+              # **/.env.*
 
               # AI Agents Tools
               **/.agents/**
