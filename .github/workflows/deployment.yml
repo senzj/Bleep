@@ -127,7 +127,6 @@ jobs:
               **/opencode.json
               **/skills-lock.json
               **/docs/**
-          log-level: standard
 
       # The sync action can record a file as uploaded while leaving a 0-byte
       # copy on the host (seen with manifest.json). Mirror the hashed build
