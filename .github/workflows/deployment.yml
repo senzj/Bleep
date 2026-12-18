@@ -1,72 +1,77 @@
 name: Deployment to Hosting
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
+
+# Must match (or be lower than) the PHP version your host runs
+env:
+  PHP_VERSION: '8.3'
 
 concurrency:
   group: deploy
-  cancel-in-progress: false   # never kill a half-finished upload
+  cancel-in-progress: false
 
 jobs:
   tests:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 15
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: ${{ env.PHP_VERSION }}
           extensions: mbstring, intl, openssl, pdo, pdo_sqlite, sqlite3, bcmath
           coverage: none
 
-      - name: Prepare application environment
-        run: cp .env.example .env
-
-      - name: Install Composer dependencies
-        run: composer install --no-interaction --prefer-dist --optimize-autoloader
-
-      - name: Generate application key
-        run: php artisan key:generate
-
-      - name: Run tests
-        run: php artisan test
+      - run: cp .env.example .env
+      - run: composer install --no-interaction --prefer-dist --optimize-autoloader
+      - run: php artisan key:generate
+      - run: php artisan test
 
   deploy:
     needs: tests
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-
+    timeout-minutes: 90
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
-          fetch-depth: 0  # Fetch all history for proper diff
+          fetch-depth: 0
 
-      # ---------- PHP ----------
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+      # ---------- Build ----------
+      - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: ${{ env.PHP_VERSION }}
           extensions: mbstring, intl, openssl, pdo, bcmath
 
       - name: Install Composer dependencies
-        run: composer install --no-dev --optimize-autoloader --prefer-dist
+        run: composer install --no-dev --optimize-autoloader --prefer-dist --no-interaction
 
-      # ---------- Node / Build ----------
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '22.18.0'
 
-      - name: Build Frontend
+      - name: Build frontend
         run: |
           npm ci
           npm run build
 
+      # ---------- GeoIP (cached per month) ----------
+      - name: Get month
+        id: month
+        run: echo "ym=$(date +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache GeoIP database
+        id: geoip-cache
+        uses: actions/cache@v4
+        with:
+          path: storage/app/geoip
+          key: geoip-${{ steps.month.outputs.ym }}
+
       - name: Download GeoIP database
+        if: steps.geoip-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           mkdir -p storage/app/geoip
@@ -77,8 +82,43 @@ jobs:
           done
           test -s storage/app/geoip/dbip-city-lite.mmdb
 
-      # ---------- FTP Upload ----------
-      - name: Deploy via FTP
+      # ---------- Decide whether vendor/ needs uploading ----------
+      - name: Check if dependencies changed
+        id: vendor
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] \
+             || ! git diff --quiet "${{ github.event.before }}" HEAD -- composer.lock composer.json 2>/dev/null; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      # ---------- 1. vendor/ first (new code may need new packages) ----------
+      - name: Upload vendor
+        if: steps.vendor.outputs.changed == 'true'
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF'
+          set ftp:ssl-allow no
+          set ftp:passive-mode on
+          set net:max-retries 5
+          set net:timeout 30
+          set net:reconnect-interval-base 5
+          set cmd:fail-exit true
+          mirror -R --ignore-time --parallel=4 --no-perms --delete --verbose \
+            --exclude-glob tests/ \
+            vendor /htdocs/vendor
+          bye
+          EOF
+
+      # ---------- 2. App code (no vendor, build or geoip) ----------
+      - name: Deploy app code via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
           server: ftpupload.net
@@ -87,63 +127,57 @@ jobs:
           server-dir: /htdocs/
           local-dir: ./
           state-name: .ftp-deploy-sync-state.json
-          timeout: 120000        # ms per operation (default is 30000)
-          log-level: verbose     # shows which file it stalls on
+          timeout: 120000
+          log-level: standard
           exclude: |
-              # Git and GitHub
-              **/.git*
-              **/.git*/**
-              **/.github/**
+            **/.git*
+            **/.git*/**
+            **/.github/**
+            **/.vscode/**
+            **/.idea/**
+            **/*.code-workspace
+            **/node_modules/**
+            vendor/**
+            public/build/**
+            storage/app/geoip/**
+            **/tests/**
+            **/storage/logs/**
+            **/storage/framework/cache/**
+            public/images/maintenance/**
+            **/.ftp-deploy-sync-state.json
+            **/.env
+            **/.env.*
+            **/.agents/**
+            **/.omo/**
+            **/AGENTS.md
+            **/boost.json
+            **/opencode.json
+            **/skills-lock.json
+            **/docs/**
 
-              # IDE and Editor
-              **/.vscode/**
-              **/.idea/**
-              **/*.code-workspace
-
-              # Node development dependencies
-              **/node_modules/**
-
-              # Laravel / PHP development dependencies
-              # vendor/ is installed above and must be deployed: the host has no
-              # Composer/SSH access, and the application cannot boot without it.
-              **/tests/**
-              **/storage/logs/**
-              **/storage/framework/cache/**
-              # FTP rejects the maintenance-image upload; preserve the existing server copies.
-              public/images/maintenance/**
-              **/.ftp-deploy-sync-state.json
-
-              # Local environment / secrets
-              **/.env
-              **/.env.*
-
-              # AI Agents Tools
-              **/.agents/**
-              **/.omo/**
-              **/AGENTS.md
-              **/boost.json
-              **/opencode.json
-              **/skills-lock.json
-              **/docs/**
-
-      # The sync action can record a file as uploaded while leaving a 0-byte
-      # copy on the host (seen with manifest.json). Mirror the hashed build
-      # output and verify it byte-for-byte so a broken manifest can never ship.
-      - name: Verify and repair frontend build
+      # ---------- 3. Build, GeoIP, storage dirs, verify ----------
+      - name: Upload build + GeoIP and verify
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
           set -euo pipefail
           test -s public/build/manifest.json
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq lftp
           lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF'
           set ftp:ssl-allow no
           set ftp:passive-mode on
-          set net:max-retries 3
+          set net:max-retries 5
+          set net:timeout 30
+          set net:reconnect-interval-base 5
           set cmd:fail-exit true
-          mirror -R --transfer-all --delete --no-perms --verbose public/build /htdocs/public/build
+          mkdir -p /htdocs/storage/framework/cache/data
+          mkdir -p /htdocs/storage/framework/sessions
+          mkdir -p /htdocs/storage/framework/views
+          mkdir -p /htdocs/storage/logs
+          mkdir -p /htdocs/bootstrap/cache
+          mirror -R --ignore-time --no-perms --verbose storage/app/geoip /htdocs/storage/app/geoip
+          mirror -R --transfer-all --delete --no-perms --parallel=4 --verbose \
+            --exclude-glob manifest.json public/build /htdocs/public/build
           put public/build/manifest.json -o /htdocs/public/build/manifest.json
           get /htdocs/public/build/manifest.json -o /tmp/remote-manifest.json
           rm -r -f /htdocs/.git
