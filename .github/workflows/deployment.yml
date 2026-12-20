@@ -222,7 +222,8 @@ jobs:
           # printf (not echo) so no trailing newline ends up in the key file
           printf '%s' "$SETUP_KEY" > "$KEY_FILE"
 
-          LFTP=(lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST")
+          # stdbuf -oL/-eL: line-buffer lftp output so progress shows up live in the log
+          LFTP=(stdbuf -oL -eL lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST")
           LFTP_OPTS="set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 5; set net:timeout 60; set net:reconnect-interval-base 10"
 
           # ---------- Decide what actually needs uploading ----------
@@ -287,7 +288,7 @@ jobs:
               fi
 
               # Assets first, manifest last, so the site never points at missing files
-              echo "mirror -R --transfer-all --delete --no-perms --parallel=4 --verbose --exclude-glob manifest.json public/build $REMOTE_ROOT/public/build"
+              echo "mirror -R --transfer-all --delete --no-perms --parallel=2 --verbose --exclude-glob manifest.json public/build $REMOTE_ROOT/public/build"
               echo "put public/build/manifest.json -o $REMOTE_ROOT/public/build/manifest.json"
               echo "get $REMOTE_ROOT/public/build/manifest.json -o $WORK/remote-manifest.json"
               echo "rm -r -f $REMOTE_ROOT/.git"
