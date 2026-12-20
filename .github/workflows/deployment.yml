@@ -104,7 +104,6 @@ jobs:
           done
 
       # ---------- FTP Upload ----------
-      # App code only (vendor/, public/build/, storage/ excluded — handled by lftp)
       - name: Deploy app code via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
@@ -145,7 +144,6 @@ jobs:
             **/skills-lock.json
             **/docs/**
 
-      # vendor/, frontend build, and GeoIP via lftp (parallel, avoids idle timeout)
       - name: Upload vendor, frontend build, and GeoIP, then verify
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
@@ -164,8 +162,8 @@ jobs:
           set net:reconnect-interval-base 5
           set cmd:fail-exit true
 
-          # vendor/ — parallel mirror
-          mirror -R --parallel=4 --no-perms --verbose vendor /htdocs/vendor
+          # vendor/ — verify each file after transfer (catches 0-byte corruption)
+          mirror -R --ignore-time --verify --parallel=4 --no-perms --verbose vendor /htdocs/vendor
 
           # storage dirs
           mkdir -p -f /htdocs/storage/framework/cache/data
@@ -174,10 +172,10 @@ jobs:
           mkdir -p -f /htdocs/storage/logs
           mkdir -p -f /htdocs/bootstrap/cache
 
-          # GeoIP
+          # GeoIP — skip if unchanged
           mirror -R --ignore-time --no-perms --verbose storage/app/geoip /htdocs/storage/app/geoip
 
-          # frontend build
+          # frontend build — full sync (hashed filenames change every build)
           mirror -R --transfer-all --delete --no-perms --parallel=4 --verbose \
             --exclude-glob manifest.json public/build /htdocs/public/build
           put public/build/manifest.json -o /htdocs/public/build/manifest.json
@@ -187,6 +185,27 @@ jobs:
           EOF
           test -s /tmp/remote-manifest.json
           cmp public/build/manifest.json /tmp/remote-manifest.json
+
+      # ---------- Post-deploy ----------
+      - name: Run setup script
+        env:
+            SETUP_KEY: ${{ secrets.SETUP_KEY }}
+        run: |
+          set -euo pipefail
+          echo "Running setup.php..."
+          curl -fsSL --max-time 120 \
+            "https://bleep.zya.me/public/scripts/setup.php?key=${SETUP_KEY}"
+          echo ""
+
+      - name: Run diagnostic check
+        env:
+          SETUP_KEY: ${{ secrets.SETUP_KEY }}
+        run: |
+          set -euo pipefail
+          echo "Running diagnose.php..."
+          curl -fsSL --max-time 60 \
+            "https://bleep.zya.me/public/scripts/diagnose.php?key=${SETUP_KEY}"
+          echo ""
 
       - name: Failure diagnostics summary
         if: failure()
