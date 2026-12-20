@@ -159,23 +159,6 @@ jobs:
           test -s storage/app/geoip/dbip-city-lite.mmdb
           sudo apt-get update -qq
           sudo apt-get install -y -qq lftp
-          lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF' || true
-          set ftp:ssl-allow no
-          set ftp:passive-mode on
-          set net:max-retries 5
-          set net:timeout 30
-          set net:reconnect-interval-base 5
-          set cmd:fail-exit false
-          mkdir -p /htdocs/storage/app/geoip
-          mkdir -p /htdocs/storage/app/public
-          mkdir -p /htdocs/storage/app/system
-          mkdir -p /htdocs/storage/framework/cache/data
-          mkdir -p /htdocs/storage/framework/sessions
-          mkdir -p /htdocs/storage/framework/views
-          mkdir -p /htdocs/storage/logs
-          mkdir -p /htdocs/bootstrap/cache
-          bye
-          EOF
           lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF'
           set ftp:ssl-allow no
           set ftp:passive-mode on
@@ -183,6 +166,11 @@ jobs:
           set net:timeout 30
           set net:reconnect-interval-base 5
           set cmd:fail-exit true
+          mkdir -p -f /htdocs/storage/framework/cache/data
+          mkdir -p -f /htdocs/storage/framework/sessions
+          mkdir -p -f /htdocs/storage/framework/views
+          mkdir -p -f /htdocs/storage/logs
+          mkdir -p -f /htdocs/bootstrap/cache
           mirror -R --ignore-time --no-perms --verbose storage/app/geoip /htdocs/storage/app/geoip
           mirror -R --transfer-all --delete --no-perms --parallel=4 --verbose \
             --exclude-glob manifest.json public/build /htdocs/public/build
