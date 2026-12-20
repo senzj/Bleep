@@ -1,6 +1,9 @@
 name: Deployment to Hosting
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 # Composer dependencies require PHP 8.4.1+; the host runs PHP 8.4.28.
@@ -16,106 +19,93 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - name: Checkout code
+        uses: actions/checkout@v6
 
-      - uses: shivammathur/setup-php@v2
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: mbstring, intl, openssl, pdo, pdo_sqlite, sqlite3, bcmath
           coverage: none
 
-      - run: cp .env.example .env
-      - run: composer install --no-interaction --prefer-dist --optimize-autoloader
-      - run: php artisan key:generate
-      - run: php artisan test
+      - name: Prepare application environment
+        run: cp .env.example .env
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Generate application key
+        run: php artisan key:generate
+
+      - name: Run tests
+        run: php artisan test
 
   deploy:
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v6
+      - name: Checkout code
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       # ---------- Build ----------
-      - uses: shivammathur/setup-php@v2
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: mbstring, intl, openssl, pdo, bcmath
+          coverage: none
 
       - name: Install Composer dependencies
         run: composer install --no-dev --optimize-autoloader --prefer-dist --no-interaction
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
           node-version: '22.18.0'
 
       - name: Build frontend
         run: |
+          set -euo pipefail
           npm ci
           npm run build
-
-      # ---------- GeoIP (cached per month) ----------
-      - name: Get month
-        id: month
-        run: echo "ym=$(date +%Y-%m)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache GeoIP database
-        id: geoip-cache
-        uses: actions/cache@v4
-        with:
-          path: storage/app/geoip
-          key: geoip-${{ steps.month.outputs.ym }}
+          test -s public/build/manifest.json
 
       - name: Download GeoIP database
-        if: steps.geoip-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           mkdir -p storage/app/geoip
+          downloaded=0
           for month in "$(date +%Y-%m)" "$(date -d 'last month' +%Y-%m)"; do
-            if curl -fsSL "https://download.db-ip.com/free/dbip-city-lite-$month.mmdb.gz" | gunzip > storage/app/geoip/dbip-city-lite.mmdb; then
+            if curl -fsSL "https://download.db-ip.com/free/dbip-city-lite-$month.mmdb.gz" | gunzip > /tmp/dbip-city-lite.mmdb && test -s /tmp/dbip-city-lite.mmdb; then
+              mv /tmp/dbip-city-lite.mmdb storage/app/geoip/dbip-city-lite.mmdb
+              downloaded=1
               break
             fi
           done
-          test -s storage/app/geoip/dbip-city-lite.mmdb
-
-      # ---------- Decide whether vendor/ needs uploading ----------
-      - name: Check if dependencies changed
-        id: vendor
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] \
-             || ! git diff --quiet "${{ github.event.before }}" HEAD -- composer.lock composer.json 2>/dev/null; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
+          if [ "$downloaded" -ne 1 ]; then
+            echo "::error::Failed to download or verify the DB-IP GeoIP database for the current or previous month."
+            exit 1
           fi
 
-      - name: Install lftp
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
-
-      # ---------- 1. vendor/ first (new code may need new packages) ----------
-      - name: Upload vendor
-        if: steps.vendor.outputs.changed == 'true'
-        env:
-          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
-          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+      - name: Prepare storage placeholders
         run: |
           set -euo pipefail
-          lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF'
-          set ftp:ssl-allow no
-          set ftp:passive-mode on
-          set net:max-retries 5
-          set net:timeout 30
-          set net:reconnect-interval-base 5
-          set cmd:fail-exit true
-          mirror -R --ignore-time --parallel=4 --no-perms --delete --verbose \
-            --exclude-glob tests/ \
-            vendor /htdocs/vendor
-          bye
-          EOF
+          for dir in \
+            storage/framework/cache/data \
+            storage/framework/sessions \
+            storage/framework/views \
+            storage/logs \
+            bootstrap/cache; do
+            mkdir -p "$dir"
+            : > "$dir/.gitkeep"
+          done
 
-      # ---------- 2. App code (no vendor, build or geoip) ----------
+      # vendor/ is uploaded manually by the site owner: FTP syncs of the
+      # dependency tree keep timing out on this host.
       - name: Deploy app code via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
@@ -126,6 +116,7 @@ jobs:
           local-dir: ./
           state-name: .ftp-deploy-sync-state.json
           timeout: 120000
+          dangerous-clean-slate: false
           log-level: standard
           exclude: |
             **/.git*
@@ -137,7 +128,9 @@ jobs:
             **/node_modules/**
             vendor/**
             public/build/**
+            public/hot
             storage/app/geoip/**
+            storage/app/public/**
             **/tests/**
             **/storage/logs/**
             **/storage/framework/cache/**
@@ -147,20 +140,27 @@ jobs:
             **/.env.*
             **/.agents/**
             **/.omo/**
+            **/.playwright-mcp/**
+            **/.superpowers/**
             **/AGENTS.md
             **/boost.json
             **/opencode.json
             **/skills-lock.json
             **/docs/**
 
-      # ---------- 3. Build, GeoIP, storage dirs, verify ----------
-      - name: Upload build + GeoIP and verify
+      # Mirror the hashed build output and GeoIP database over a dedicated
+      # lftp session, then verify manifest.json byte-for-byte: the sync action
+      # has left 0-byte copies on this host before.
+      - name: Upload frontend build and GeoIP, then verify
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
           set -euo pipefail
           test -s public/build/manifest.json
+          test -s storage/app/geoip/dbip-city-lite.mmdb
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp
           lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF'
           set ftp:ssl-allow no
           set ftp:passive-mode on
@@ -168,6 +168,7 @@ jobs:
           set net:timeout 30
           set net:reconnect-interval-base 5
           set cmd:fail-exit true
+          mkdir -p /htdocs/storage/app/geoip
           mkdir -p /htdocs/storage/framework/cache/data
           mkdir -p /htdocs/storage/framework/sessions
           mkdir -p /htdocs/storage/framework/views
@@ -183,3 +184,11 @@ jobs:
           EOF
           test -s /tmp/remote-manifest.json
           cmp public/build/manifest.json /tmp/remote-manifest.json
+
+      - name: Failure diagnostics summary
+        if: failure()
+        run: |
+          {
+            echo "### Deployment Failed"
+            echo "Check the failed step above for FTP timeouts, passive-mode resets, or remote quota/inode errors."
+          } >> "$GITHUB_STEP_SUMMARY"

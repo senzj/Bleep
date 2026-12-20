@@ -7,20 +7,10 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Throwable;
 
-/**
- * Small JSON ledger for URL-triggered maintenance scripts.
- *
- * History lives in a file instead of the cache so clearing caches does not
- * erase the record of what ran. The scheduler heartbeat is separate because
- * the admin Schedule tab and `system:health` check it on every request.
- */
 class ScriptRunLog
 {
     private const HISTORY_LIMIT = 100;
 
-    /**
-     * @param  array<string, mixed>  $result
-     */
     public function record(array $result, ?string $ip = null): void
     {
         $entries = $this->read($this->runsPath());
@@ -43,19 +33,11 @@ class ScriptRunLog
         $this->write($this->runsPath(), array_slice($entries, -self::HISTORY_LIMIT));
     }
 
-    /**
-     * Newest first.
-     *
-     * @return array<int, array<string, mixed>>
-     */
     public function recent(int $limit = 20): array
     {
         return array_slice(array_reverse($this->read($this->runsPath())), 0, max(1, $limit));
     }
 
-    /**
-     * @param  array<string, mixed>  $result
-     */
     public function heartbeat(array $result): void
     {
         $this->write($this->heartbeatPath(), [
@@ -66,9 +48,6 @@ class ScriptRunLog
         ]);
     }
 
-    /**
-     * @return array{at: string, status: string, message: string, duration: float|null}|null
-     */
     public function heartbeatState(): ?array
     {
         $state = $this->readOne($this->heartbeatPath());
@@ -88,7 +67,6 @@ class ScriptRunLog
     public function heartbeatAt(): ?Carbon
     {
         $state = $this->heartbeatState();
-
         if ($state === null) {
             return null;
         }
@@ -110,7 +88,6 @@ class ScriptRunLog
     public function heartbeatIsStale(): bool
     {
         $age = $this->heartbeatAgeMinutes();
-
         if ($age === null) {
             return true;
         }
@@ -118,12 +95,9 @@ class ScriptRunLog
         return $age > max(1, (int) config('scripts.heartbeat_stale_minutes', 10));
     }
 
-    /**
-     * @return array<int, array<string, mixed>>
-     */
     private function read(string $path): array
     {
-        if (! is_file($path)) {
+        if ($path === '' || ! is_file($path)) {
             return [];
         }
 
@@ -136,12 +110,9 @@ class ScriptRunLog
         return is_array($decoded) ? array_values($decoded) : [];
     }
 
-    /**
-     * @return array<string, mixed>|null
-     */
     private function readOne(string $path): ?array
     {
-        if (! is_file($path)) {
+        if ($path === '' || ! is_file($path)) {
             return null;
         }
 
@@ -154,20 +125,36 @@ class ScriptRunLog
         return is_array($decoded) ? $decoded : null;
     }
 
-    /**
-     * @param  array<int|string, mixed>  $value
-     */
     private function write(string $path, array $value): void
     {
-        try {
-            File::ensureDirectoryExists(dirname($path));
+        if ($path === '') {
+            return;
+        }
 
-            $temporary = $path.'.tmp';
-            File::put($temporary, json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
-            File::delete($path);
-            File::move($temporary, $path);
+        try {
+            $encoded = json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            if (! is_string($encoded)) {
+                return;
+            }
+
+            $dir = dirname($path);
+            File::ensureDirectoryExists($dir);
+
+            $tmp = $dir.DIRECTORY_SEPARATOR.'.'.basename($path).'.'.getmypid().'.'.bin2hex(random_bytes(4)).'.tmp';
+            if (file_put_contents($tmp, $encoded, LOCK_EX) === false) {
+                @unlink($tmp);
+
+                return;
+            }
+
+            if (! @rename($tmp, $path)) {
+                @unlink($path);
+                if (! @rename($tmp, $path)) {
+                    @unlink($tmp);
+                }
+            }
         } catch (Throwable) {
-            // A read-only storage directory must never take a task down.
+            // Never fail the task if storage is read-only or full.
         }
     }
 

@@ -13,7 +13,7 @@ dataset('url scripts', [
     'run-scheduler' => 'run-scheduler.php',
     'system-health' => 'system-health.php',
     'system-status' => 'system-status.php',
-    'update-geoip' => 'update-geoip.php',
+    'setup' => 'setup.php',
 ]);
 
 it('boots through the shared bootstrap and runner', function (string $file) {
@@ -49,17 +49,19 @@ it('restricts the migration script to maintenance mode', function () {
     expect($source)->toContain('requiresMaintenance: true');
 });
 
-it('keeps composer-install as a standalone URL script', function () {
-    $source = (string) file_get_contents(public_path('scripts/composer-install.php'));
+it('gates setup.php behind the key and maintenance mode', function () {
+    $source = (string) file_get_contents(public_path('scripts/setup.php'));
 
-    expect(substr_count($source, '<?php'))->toBe(1)
-        ->and($source)->toStartWith('<?php')
-        ->and($source)->not->toContain('namespace App\\Console\\Commands')
-        ->and($source)->not->toContain('class InstallComposerDependencies')
-        ->and($source)->toContain('SCRIPT_SECRET_KEY')
-        ->and($source)->toContain('CACHE_CLEAR_SECRET')
-        ->and($source)->toContain('HTTP_X_SCRIPT_KEY')
-        ->and($source)->toContain('composer-stable.phar')
-        ->and($source)->toContain("'--no-dev' => true")
-        ->and($source)->toContain("'--no-scripts' => true");
+    expect($source)->toContain('_bootstrap.php')
+        ->and($source)->toContain('hash_equals')
+        ->and($source)->toContain("config('scripts.task_key')")
+        ->and($source)->toContain("config('app.maintenance_mode.enabled'")
+        ->and($source)->toContain('http_response_code(403)')
+        ->and($source)->toContain('http_response_code(409)')
+        ->and($source)->not->toContain('env(');
+});
+
+it('does not ship composer-install or update-geoip URL scripts', function () {
+    expect(public_path('scripts/composer-install.php'))->not->toBeFile()
+        ->and(public_path('scripts/update-geoip.php'))->not->toBeFile();
 });

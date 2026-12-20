@@ -110,6 +110,15 @@ class SystemSnapshot
     }
 
     /**
+     * Outbound sockets are commonly disabled on shared hosts, so check
+     * before calling fsockopen() instead of assuming it exists.
+     */
+    protected function canProbeSockets(): bool
+    {
+        return function_exists('fsockopen');
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function reverbSection(): array
@@ -133,6 +142,16 @@ class SystemSnapshot
         $scheme = (string) ($options['scheme'] ?? 'https');
         $endpoint = $scheme.'://'.$host.':'.$port;
 
+        if (! $this->canProbeSockets()) {
+            return [
+                'connection' => $connection,
+                'configured' => true,
+                'endpoint' => $endpoint,
+                'reachable' => null,
+                'message' => 'Socket functions are disabled on this host.',
+            ];
+        }
+
         if (app()->runningUnitTests()) {
             return [
                 'connection' => $connection,
@@ -143,7 +162,15 @@ class SystemSnapshot
             ];
         }
 
-        $socket = @fsockopen($host, $port, $errorNumber, $errorMessage, 2);
+        $errorNumber = 0;
+        $errorMessage = '';
+
+        try {
+            $socket = @fsockopen($host, $port, $errorNumber, $errorMessage, 2);
+        } catch (Throwable $exception) {
+            $socket = false;
+            $errorMessage = $exception->getMessage();
+        }
 
         if ($socket === false) {
             return [

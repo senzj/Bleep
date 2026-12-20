@@ -70,13 +70,21 @@ class ScriptRunner
 
         @ignore_user_abort(true);
 
-        $lock = $this->acquire($task);
+        $lockState = $this->acquire($task);
 
-        if ($lock === null) {
+        if ($lockState['status'] === 'busy') {
             return $this->finish($task, $startedAt, $started, 'busy', 409, [
                 'Another run of this script is still in progress. Try again shortly.',
             ]);
         }
+
+        if ($lockState['status'] !== 'acquired') {
+            return $this->finish($task, $startedAt, $started, 'error', 500, [
+                'Lock error: '.$lockState['reason'],
+            ]);
+        }
+
+        $lock = $lockState['handle'];
 
         $status = 'ok';
         $messages = [];
@@ -247,30 +255,35 @@ class ScriptRunner
     }
 
     /**
-     * @return resource|null
+     * @return array{status: 'acquired'|'busy'|'error', handle: resource|null, reason: string}
      */
-    private function acquire(string $task)
+    private function acquire(string $task): array
     {
         try {
             $directory = (string) config('scripts.lock_path');
+            if ($directory === '') {
+                return ['status' => 'error', 'handle' => null, 'reason' => 'scripts.lock_path is empty.'];
+            }
+
             File::ensureDirectoryExists($directory);
 
             $name = preg_replace('/[^a-z0-9_-]+/i', '-', $task) ?: 'task';
-            $handle = fopen($directory.DIRECTORY_SEPARATOR.$name.'.lock', 'c');
+            $path = $directory.DIRECTORY_SEPARATOR.$name.'.lock';
+            $handle = @fopen($path, 'c');
 
             if ($handle === false) {
-                return null;
+                return ['status' => 'error', 'handle' => null, 'reason' => 'Unable to open lock file at '.$path.'.'];
             }
 
-            if (! flock($handle, LOCK_EX | LOCK_NB)) {
-                fclose($handle);
+            if (! @flock($handle, LOCK_EX | LOCK_NB)) {
+                @fclose($handle);
 
-                return null;
+                return ['status' => 'busy', 'handle' => null, 'reason' => 'Lock already held.'];
             }
 
-            return $handle;
-        } catch (Throwable) {
-            return null;
+            return ['status' => 'acquired', 'handle' => $handle, 'reason' => ''];
+        } catch (Throwable $e) {
+            return ['status' => 'error', 'handle' => null, 'reason' => $e->getMessage()];
         }
     }
 

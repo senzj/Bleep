@@ -1,9 +1,11 @@
 <?php
 
+use App\Services\GeoIpService;
 use App\Services\Scripts\ScriptResponse;
 use App\Services\Scripts\ScriptRunLog;
 use App\Services\Scripts\SystemSnapshot;
 use App\Services\System\HealthReport;
+use App\Services\System\ScheduleRunRecorder;
 
 function snapshotTempPath(string $suffix): string
 {
@@ -42,6 +44,24 @@ it('describes the application, scheduler and integrations', function () {
         ->and($data['queue']['pending'])->toBeNull()
         ->and($data['scripts'])->toBe([])
         ->and($data['scheduled_tasks'])->toBe([]);
+});
+
+it('skips the reverb probe when sockets are disabled', function () {
+    config(snapshotConfig());
+
+    $snapshot = new class(app(ScriptRunLog::class), app(HealthReport::class), app(GeoIpService::class), app(ScheduleRunRecorder::class)) extends SystemSnapshot
+    {
+        protected function canProbeSockets(): bool
+        {
+            return false;
+        }
+    };
+
+    $reverb = $snapshot->data()['reverb'];
+
+    expect($reverb['configured'])->toBeTrue()
+        ->and($reverb['reachable'])->toBeNull()
+        ->and($reverb['message'])->toContain('Socket functions are disabled');
 });
 
 it('reports a fresh scheduler heartbeat as healthy', function () {
