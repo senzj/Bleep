@@ -33,7 +33,7 @@ class ShareSeeder extends Seeder
                         [
                             'bleep_id' => $bleep->id,
                             'user_id' => (int) $userId,
-                            'shared_on' => now()->subDays(random_int(0, 30))->toDateString(),
+                            'shared_on' => now()->startOfDay()->subDays(random_int(0, 30)),
                             'session_key' => 'seed',
                         ],
                         [
