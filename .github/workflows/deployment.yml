@@ -5,13 +5,33 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      force_vendor:
+        description: Re-upload the whole vendor directory even if composer files are unchanged
+        type: boolean
+        default: false
+      force_geoip:
+        description: Re-upload the GeoIP database even if it is unchanged
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 env:
   PHP_VERSION: '8.4'
+  NODE_VERSION: '22'
+  FTP_HOST: ftpupload.net
+  REMOTE_ROOT: /htdocs
+  SITE_URL: https://bleep.zya.me
 
 concurrency:
   group: deploy
   cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   tests:
@@ -27,6 +47,17 @@ jobs:
           php-version: ${{ env.PHP_VERSION }}
           extensions: mbstring, intl, openssl, pdo, pdo_sqlite, sqlite3, bcmath
           coverage: none
+
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-php${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-php${{ env.PHP_VERSION }}-
 
       - name: Prepare application environment
         run: cp .env.example .env
@@ -45,10 +76,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
+      # The FTP action tracks state on the server, so full git history is not needed.
       - name: Checkout code
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       # ---------- Build ----------
       - name: Setup PHP
@@ -58,13 +88,25 @@ jobs:
           extensions: mbstring, intl, openssl, pdo, bcmath
           coverage: none
 
-      - name: Install Composer dependencies
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-php${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-php${{ env.PHP_VERSION }}-
+
+      - name: Install Composer dependencies (production)
         run: composer install --no-dev --prefer-dist --no-interaction
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22.18.0'
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
 
       - name: Build frontend
         run: |
@@ -77,10 +119,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p storage/app/geoip
+          this_month=$(date -u +%Y-%m)
+          # Compute "last month" from the 1st so e.g. Mar 31 does not resolve to March.
+          last_month=$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m)
           downloaded=0
-          for month in "$(date +%Y-%m)" "$(date -d 'last month' +%Y-%m)"; do
-            if curl -fsSL "https://download.db-ip.com/free/dbip-city-lite-$month.mmdb.gz" | gunzip > /tmp/dbip-city-lite.mmdb && test -s /tmp/dbip-city-lite.mmdb; then
+          for month in "$this_month" "$last_month"; do
+            if curl -fsSL --retry 3 --retry-delay 5 \
+                 "https://download.db-ip.com/free/dbip-city-lite-$month.mmdb.gz" \
+                 | gunzip > /tmp/dbip-city-lite.mmdb \
+               && test -s /tmp/dbip-city-lite.mmdb; then
               mv /tmp/dbip-city-lite.mmdb storage/app/geoip/dbip-city-lite.mmdb
+              echo "Using DB-IP database for $month"
               downloaded=1
               break
             fi
@@ -107,10 +156,10 @@ jobs:
       - name: Deploy app code via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
-          server: ftpupload.net
+          server: ${{ env.FTP_HOST }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
-          server-dir: /htdocs/
+          server-dir: ${{ env.REMOTE_ROOT }}/
           local-dir: ./
           state-name: .ftp-deploy-sync-state.json
           timeout: 120000
@@ -136,91 +185,196 @@ jobs:
             **/.env.*
             **/.agents/**
             **/.omo/**
-            **/.playwright-mcp/**
             **/.superpowers/**
             **/AGENTS.md
             **/boost.json
             **/opencode.json
             **/skills-lock.json
             **/docs/**
+            **/public/scripts/.key
+            **/package.json
+            **/package-lock.json
+            **/vite.config.*
+            **/phpunit.xml
 
       - name: Upload vendor, frontend build, and GeoIP, then verify
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           SETUP_KEY: ${{ secrets.SETUP_KEY }}
+          FORCE_VENDOR: ${{ inputs.force_vendor }}
+          FORCE_GEOIP: ${{ inputs.force_geoip }}
         run: |
           set -euo pipefail
+          umask 077
+
           test -s public/build/manifest.json
           test -s storage/app/geoip/dbip-city-lite.mmdb
           sudo apt-get update -qq
           sudo apt-get install -y -qq lftp
 
-          echo "$SETUP_KEY" > /tmp/.deploy_key
+          WORK="$RUNNER_TEMP/deploy"
+          LOG="$WORK/lftp.log"
+          KEY_FILE="$WORK/deploy_key"
+          mkdir -p "$WORK/remote"
+          trap 'rm -f "$KEY_FILE"' EXIT
 
-          # Retry the entire lftp session up to 3 times
-          attempt=1
-          while [ $attempt -le 3 ]; do
+          # printf (not echo) so no trailing newline ends up in the key file
+          printf '%s' "$SETUP_KEY" > "$KEY_FILE"
+
+          LFTP=(lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST")
+          LFTP_OPTS="set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 5; set net:timeout 60; set net:reconnect-interval-base 10"
+
+          # ---------- Decide what actually needs uploading ----------
+          # vendor/ only changes when composer.json/composer.lock (or PHP version) change,
+          # and the GeoIP db only changes monthly. Compare content fingerprints against
+          # markers stored on the server instead of diffing thousands of files over FTP.
+          vendor_hash=$({ echo "php=$PHP_VERSION"; cat composer.json composer.lock; } | sha256sum | cut -d' ' -f1)
+          geoip_hash=$(sha256sum storage/app/geoip/dbip-city-lite.mmdb | cut -d' ' -f1)
+          printf '%s' "$vendor_hash" > "$WORK/vendor.hash"
+          printf '%s' "$geoip_hash" > "$WORK/geoip.hash"
+
+          "${LFTP[@]}" -e "$LFTP_OPTS; \
+            get $REMOTE_ROOT/vendor/.deploy-hash -o $WORK/remote/vendor.hash; \
+            get $REMOTE_ROOT/storage/app/geoip/.deploy-hash -o $WORK/remote/geoip.hash; \
+            bye" > /dev/null 2>&1 || true
+
+          needs_sync() { # name, local hash, force flag
+            [ "$3" = "true" ] || [ "$(cat "$WORK/remote/$1.hash" 2>/dev/null || true)" != "$2" ]
+          }
+
+          sync_vendor=false
+          sync_geoip=false
+          if needs_sync vendor "$vendor_hash" "${FORCE_VENDOR:-}"; then sync_vendor=true; fi
+          if needs_sync geoip "$geoip_hash" "${FORCE_GEOIP:-}"; then sync_geoip=true; fi
+          echo "Sync vendor: $sync_vendor | Sync GeoIP: $sync_geoip"
+
+          build_count=$(find public/build -type f | wc -l)
+          vendor_count=$(find vendor -type f | wc -l)
+
+          # ---------- Build the lftp script ----------
+          build_script() { # $1 = mirror comparison mode
+            local mode="$1"
+            {
+              echo "$LFTP_OPTS"
+              echo "set cmd:fail-exit true"
+
+              if [ "$sync_vendor" = true ]; then
+                echo "mirror -R $mode --delete --no-perms --parallel=4 --verbose vendor $REMOTE_ROOT/vendor"
+                # Marker is written only after the mirror succeeded
+                echo "put $WORK/vendor.hash -o $REMOTE_ROOT/vendor/.deploy-hash"
+              fi
+
+              echo "put $KEY_FILE -o $REMOTE_ROOT/public/scripts/.key"
+
+              for d in storage/framework/cache/data storage/framework/sessions \
+                       storage/framework/views storage/logs bootstrap/cache; do
+                echo "mkdir -p -f $REMOTE_ROOT/$d"
+              done
+
+              if [ "$sync_geoip" = true ]; then
+                echo "mirror -R $mode --no-perms --verbose storage/app/geoip $REMOTE_ROOT/storage/app/geoip"
+                echo "put $WORK/geoip.hash -o $REMOTE_ROOT/storage/app/geoip/.deploy-hash"
+              fi
+
+              # Assets first, manifest last, so the site never points at missing files
+              echo "mirror -R --transfer-all --delete --no-perms --parallel=4 --verbose --exclude-glob manifest.json public/build $REMOTE_ROOT/public/build"
+              echo "put public/build/manifest.json -o $REMOTE_ROOT/public/build/manifest.json"
+              echo "get $REMOTE_ROOT/public/build/manifest.json -o $WORK/remote-manifest.json"
+              echo "rm -r -f $REMOTE_ROOT/.git"
+              echo "bye"
+            } > "$WORK/deploy.lftp"
+          }
+
+          # ---------- Upload with retries ----------
+          # Attempt 1 re-uploads every file. Retries compare by size so files that
+          # already made it across are skipped and the upload can resume.
+          ok=false
+          for attempt in 1 2 3; do
             echo "--- LFTP attempt $attempt/3 ---"
-            if lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF'
-          set ftp:ssl-allow no
-          set ftp:passive-mode on
-          set net:max-retries 5
-          set net:timeout 60
-          set net:reconnect-interval-base 10
-          set cmd:fail-exit true
-
-          mirror -R --ignore-time --parallel=4 --no-perms --verbose vendor /htdocs/vendor
-
-          put /tmp/.deploy_key -o /htdocs/public/scripts/.key
-
-          mkdir -p -f /htdocs/storage/framework/cache/data
-          mkdir -p -f /htdocs/storage/framework/sessions
-          mkdir -p -f /htdocs/storage/framework/views
-          mkdir -p -f /htdocs/storage/logs
-          mkdir -p -f /htdocs/bootstrap/cache
-
-          mirror -R --ignore-time --no-perms --verbose storage/app/geoip /htdocs/storage/app/geoip
-
-          mirror -R --transfer-all --delete --no-perms --parallel=4 --verbose \
-            --exclude-glob manifest.json public/build /htdocs/public/build
-          put public/build/manifest.json -o /htdocs/public/build/manifest.json
-          get /htdocs/public/build/manifest.json -o /tmp/remote-manifest.json
-          rm -r -f /htdocs/.git
-          bye
-          EOF
-            then
+            if [ "$attempt" -eq 1 ]; then mode="--transfer-all"; else mode="--ignore-time"; fi
+            build_script "$mode"
+            if "${LFTP[@]}" < "$WORK/deploy.lftp" > "$LOG" 2>&1; then
               echo "LFTP succeeded on attempt $attempt"
+              ok=true
               break
             fi
-            echo "LFTP failed on attempt $attempt, retrying in 10s..."
-            sleep 10
-            attempt=$((attempt + 1))
+            echo "LFTP failed on attempt $attempt"
+            tail -n 20 "$LOG" || true
+            [ "$attempt" -lt 3 ] && { echo "Retrying in 10s..."; sleep 10; }
           done
 
-          if [ $attempt -gt 3 ]; then
+          if [ "$ok" != true ]; then
             echo "::error::LFTP failed after 3 attempts"
+            tail -n 100 "$LOG" || true
             exit 1
           fi
 
-          rm -f /tmp/.deploy_key
-          test -s /tmp/remote-manifest.json
-          cmp public/build/manifest.json /tmp/remote-manifest.json
+          # ---------- Transfer summary ----------
+          transferred=$(grep -c "^Transferring file" "$LOG" || true)
+          removed=$(grep -c "^Removing old file" "$LOG" || true)
+          {
+            echo "### Upload summary"
+            echo ""
+            echo "| Item | Result |"
+            echo "|------|--------|"
+            if [ "$sync_vendor" = true ]; then
+              echo "| vendor | synced ($vendor_count files) |"
+            else
+              echo "| vendor | skipped (composer files unchanged) |"
+            fi
+            if [ "$sync_geoip" = true ]; then
+              echo "| GeoIP | synced |"
+            else
+              echo "| GeoIP | skipped (unchanged) |"
+            fi
+            echo "| build | $build_count files, $removed old removed |"
+            echo "| total transferred | ${transferred:-0} files |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
-          # ---------- Verify critical vendor files ----------
-          echo ""
+          if [ "${transferred:-0}" -gt 0 ]; then
+            echo ""
+            echo "Transferred files (first 50):"
+            grep "^Transferring file" "$LOG" | sed "s/^Transferring file //" | head -n 50 || true
+          fi
+
+          # File names like ErrorHandler.php would match "error", so ignore transfer lines
+          warnings=$(grep -v -e "^Transferring file" -e "^Removing old file" "$LOG" | grep -iE "error|fail|denied" || true)
+          if [ -n "$warnings" ]; then
+            echo ""
+            echo "Warnings in log:"
+            echo "$warnings"
+          fi
+
+          # ---------- Verify ----------
+          test -s "$WORK/remote-manifest.json"
+          cmp public/build/manifest.json "$WORK/remote-manifest.json"
+          echo "[OK] build manifest matches the server"
+
           echo "Verifying critical vendor files..."
-          for f in \
-            "vendor/composer/autoload_psr4.php" \
-            "vendor/composer/autoload_classmap.php" \
-            "vendor/composer/installed.json" \
-            "vendor/autoload.php"; do
+          files=(
+            vendor/autoload.php
+            vendor/composer/autoload_psr4.php
+            vendor/composer/autoload_classmap.php
+            vendor/composer/installed.json
+          )
+          size_cmds=""
+          for f in "${files[@]}"; do size_cmds+="size $REMOTE_ROOT/$f; "; done
+
+          mapfile -t remote_sizes < <(
+            "${LFTP[@]}" -e "$LFTP_OPTS; ${size_cmds}bye" 2>/dev/null | grep -E '^[0-9]+$' || true
+          )
+          if [ "${#remote_sizes[@]}" -ne "${#files[@]}" ]; then
+            echo "::error::CRITICAL: could not read the size of every critical vendor file on the server"
+            exit 1
+          fi
+
+          for i in "${!files[@]}"; do
+            f="${files[$i]}"
             local_size=$(stat -c%s "$f")
-            remote_size=$(lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net \
-              -e "set ftp:ssl-allow no; set ftp:passive-mode on; size /htdocs/$f; bye" 2>/dev/null \
-              | grep -oP '\d+' | tail -1)
-            if [ -z "$remote_size" ] || [ "$remote_size" -eq 0 ]; then
-              echo "::error::CRITICAL: $f is missing or 0 bytes on server"
+            remote_size="${remote_sizes[$i]}"
+            if [ "$remote_size" -eq 0 ]; then
+              echo "::error::CRITICAL: $f is 0 bytes on server"
               exit 1
             fi
             if [ "$local_size" != "$remote_size" ]; then
@@ -238,8 +392,9 @@ jobs:
         run: |
           set -euo pipefail
           echo "Running setup.php..."
-          curl -fsSL --max-time 120 \
-            "https://bleep.zya.me/public/scripts/setup.php?key=${SETUP_KEY}"
+          curl -fsSL --max-time 120 --retry 3 --retry-delay 10 --retry-all-errors \
+            -G --data-urlencode "key=${SETUP_KEY}" \
+            "${SITE_URL}/public/scripts/setup.php"
           echo ""
 
       - name: Run diagnostic check
@@ -248,8 +403,9 @@ jobs:
         run: |
           set -euo pipefail
           echo "Running diagnose.php..."
-          curl -fsSL --max-time 60 \
-            "https://bleep.zya.me/public/scripts/diagnose.php?key=${SETUP_KEY}"
+          curl -fsSL --max-time 60 --retry 3 --retry-delay 10 --retry-all-errors \
+            -G --data-urlencode "key=${SETUP_KEY}" \
+            "${SITE_URL}/public/scripts/diagnose.php"
           echo ""
 
       - name: Failure diagnostics summary
@@ -258,4 +414,13 @@ jobs:
           {
             echo "### Deployment Failed"
             echo "Check the failed step above for FTP timeouts, passive-mode resets, or remote quota/inode errors."
+            if [ -f "$RUNNER_TEMP/deploy/lftp.log" ]; then
+              echo ""
+              echo "<details><summary>Last 80 lines of the lftp log</summary>"
+              echo ""
+              echo '```'
+              tail -n 80 "$RUNNER_TEMP/deploy/lftp.log"
+              echo '```'
+              echo "</details>"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
