@@ -156,34 +156,32 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq lftp
 
-          # Write auth key to server
           echo "$SETUP_KEY" > /tmp/.deploy_key
 
-          lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF'
+          # Retry the entire lftp session up to 3 times
+          attempt=1
+          while [ $attempt -le 3 ]; do
+            echo "--- LFTP attempt $attempt/3 ---"
+            if lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF'
           set ftp:ssl-allow no
           set ftp:passive-mode on
           set net:max-retries 5
           set net:timeout 60
-          set net:reconnect-interval-base 5
+          set net:reconnect-interval-base 10
           set cmd:fail-exit true
 
-          # vendor/ — skip unchanged files (size-based comparison)
           mirror -R --ignore-time --parallel=4 --no-perms --verbose vendor /htdocs/vendor
 
-          # auth key
           put /tmp/.deploy_key -o /htdocs/public/scripts/.key
 
-          # storage dirs
           mkdir -p -f /htdocs/storage/framework/cache/data
           mkdir -p -f /htdocs/storage/framework/sessions
           mkdir -p -f /htdocs/storage/framework/views
           mkdir -p -f /htdocs/storage/logs
           mkdir -p -f /htdocs/bootstrap/cache
 
-          # GeoIP — skip if unchanged
           mirror -R --ignore-time --no-perms --verbose storage/app/geoip /htdocs/storage/app/geoip
 
-          # frontend build — full sync (hashed filenames change every build)
           mirror -R --transfer-all --delete --no-perms --parallel=4 --verbose \
             --exclude-glob manifest.json public/build /htdocs/public/build
           put public/build/manifest.json -o /htdocs/public/build/manifest.json
@@ -191,6 +189,19 @@ jobs:
           rm -r -f /htdocs/.git
           bye
           EOF
+            then
+              echo "LFTP succeeded on attempt $attempt"
+              break
+            fi
+            echo "LFTP failed on attempt $attempt, retrying in 10s..."
+            sleep 10
+            attempt=$((attempt + 1))
+          done
+
+          if [ $attempt -gt 3 ]; then
+            echo "::error::LFTP failed after 3 attempts"
+            exit 1
+          fi
 
           rm -f /tmp/.deploy_key
           test -s /tmp/remote-manifest.json
@@ -223,7 +234,7 @@ jobs:
       # ---------- Post-deploy ----------
       - name: Run setup script
         env:
-            SETUP_KEY: ${{ secrets.SETUP_KEY }}
+          SETUP_KEY: ${{ secrets.SETUP_KEY }}
         run: |
           set -euo pipefail
           echo "Running setup.php..."
