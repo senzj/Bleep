@@ -129,11 +129,9 @@ jobs:
             vendor/**
             public/build/**
             public/hot
-            storage/app/geoip/**
-            storage/app/public/**
+            storage/**
+            bootstrap/cache/**
             **/tests/**
-            **/storage/logs/**
-            **/storage/framework/cache/**
             public/images/maintenance/**
             **/.ftp-deploy-sync-state.json
             **/.env
@@ -169,6 +167,8 @@ jobs:
           set net:reconnect-interval-base 5
           set cmd:fail-exit true
           mkdir -p /htdocs/storage/app/geoip
+          mkdir -p /htdocs/storage/app/public
+          mkdir -p /htdocs/storage/app/system
           mkdir -p /htdocs/storage/framework/cache/data
           mkdir -p /htdocs/storage/framework/sessions
           mkdir -p /htdocs/storage/framework/views
