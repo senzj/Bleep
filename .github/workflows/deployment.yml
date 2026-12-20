@@ -6,7 +6,6 @@ on:
       - main
   workflow_dispatch:
 
-# Composer dependencies require PHP 8.4.1+; the host runs PHP 8.4.28.
 env:
   PHP_VERSION: '8.4'
 
@@ -20,7 +19,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -47,7 +46,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -60,7 +59,7 @@ jobs:
           coverage: none
 
       - name: Install Composer dependencies
-        run: composer install --no-dev --optimize-autoloader --prefer-dist --no-interaction
+        run: composer install --no-dev --prefer-dist --no-interaction
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -104,8 +103,8 @@ jobs:
             : > "$dir/.gitkeep"
           done
 
-      # vendor/ is uploaded manually by the site owner: FTP syncs of the
-      # dependency tree keep timing out on this host.
+      # ---------- FTP Upload ----------
+      # App code only (vendor/, public/build/, storage/ excluded — handled by lftp)
       - name: Deploy app code via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
@@ -146,10 +145,8 @@ jobs:
             **/skills-lock.json
             **/docs/**
 
-      # Mirror the hashed build output and GeoIP database over a dedicated
-      # lftp session, then verify manifest.json byte-for-byte: the sync action
-      # has left 0-byte copies on this host before.
-      - name: Upload frontend build and GeoIP, then verify
+      # vendor/, frontend build, and GeoIP via lftp (parallel, avoids idle timeout)
+      - name: Upload vendor, frontend build, and GeoIP, then verify
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
@@ -163,15 +160,24 @@ jobs:
           set ftp:ssl-allow no
           set ftp:passive-mode on
           set net:max-retries 5
-          set net:timeout 30
+          set net:timeout 60
           set net:reconnect-interval-base 5
           set cmd:fail-exit true
+
+          # vendor/ — parallel mirror
+          mirror -R --parallel=4 --no-perms --verbose vendor /htdocs/vendor
+
+          # storage dirs
           mkdir -p -f /htdocs/storage/framework/cache/data
           mkdir -p -f /htdocs/storage/framework/sessions
           mkdir -p -f /htdocs/storage/framework/views
           mkdir -p -f /htdocs/storage/logs
           mkdir -p -f /htdocs/bootstrap/cache
+
+          # GeoIP
           mirror -R --ignore-time --no-perms --verbose storage/app/geoip /htdocs/storage/app/geoip
+
+          # frontend build
           mirror -R --transfer-all --delete --no-perms --parallel=4 --verbose \
             --exclude-glob manifest.json public/build /htdocs/public/build
           put public/build/manifest.json -o /htdocs/public/build/manifest.json
