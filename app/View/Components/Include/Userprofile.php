@@ -2,11 +2,11 @@
 
 namespace App\View\Components\Include;
 
+use App\Models\FollowRequest;
 use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\Component;
-use App\Models\FollowRequest;
 
 class Userprofile extends Component
 {

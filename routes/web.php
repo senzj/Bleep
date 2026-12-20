@@ -2,7 +2,7 @@
 
 use App\Http\Controllers\Admin\SystemController;
 use App\Http\Controllers\AdminController;
-use App\Http\Controllers\Api\Auth\ValidationController;
+use App\Http\Controllers\API\Auth\ValidationController;
 use App\Http\Controllers\Auth\Login;
 use App\Http\Controllers\Auth\Logout;
 use App\Http\Controllers\Auth\Register;
