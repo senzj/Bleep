@@ -1,0 +1,98 @@
+name: Remote Cleanup
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Inspect remote layout
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -uo pipefail
+          lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF' || true
+          set ftp:ssl-allow no
+          set ftp:passive-mode on
+          set net:max-retries 3
+          set cmd:fail-exit false
+          echo "=== /htdocs ==="
+          cls -la /htdocs/
+          echo "=== /htdocs/public ==="
+          cls -la /htdocs/public/
+          echo "=== /htdocs/public/build ==="
+          cls -la /htdocs/public/build/
+          echo "=== /htdocs/public/scripts ==="
+          cls -la /htdocs/public/scripts/
+          echo "=== /htdocs/storage ==="
+          cls -la /htdocs/storage/
+          echo "=== /htdocs/vendor ==="
+          cls -la /htdocs/vendor/
+          echo "=== /htdocs/recovery-parts ==="
+          cls -la /htdocs/recovery-parts/
+          bye
+          EOF
+
+      - name: Upload path probes and test HTTP reachability
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/probes
+          echo "probe" > /tmp/probes/probe.txt
+
+          lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF'
+          set ftp:ssl-allow no
+          set ftp:passive-mode on
+          set net:max-retries 3
+          set cmd:fail-exit false
+          put /tmp/probes/probe.txt -o /htdocs/probe-root.txt
+          put /tmp/probes/probe.txt -o /htdocs/public/probe-public.txt
+          put /tmp/probes/probe.txt -o /htdocs/public/build/probe-build.txt
+          put /tmp/probes/probe.txt -o /htdocs/htdocs/probe-htdocs.txt
+          bye
+          EOF
+
+          COOKIE=$(node -e "const c=require('crypto');const k=Buffer.from('f655ba9d09a112d4968c63579db590b4','hex');const iv=Buffer.from('98344c2eee86c3994890592585b49f80','hex');const ct=Buffer.from('085c4ed17baa1a60de28d20aacdbc5d5','hex');const d=c.createDecipheriv('aes-128-cbc',k,iv);d.setAutoPadding(false);process.stdout.write(Buffer.concat([d.update(ct),d.final()]).toString('hex'))")
+
+          for path in \
+            /probe-root.txt \
+            /public/probe-public.txt \
+            /public/build/probe-build.txt \
+            /htdocs/probe-htdocs.txt \
+            /build/probe-build.txt \
+            /restore.php?token=e41f8c2d9b7a4e6f1c3d5a8b0e2f4c6d \
+            /public/restore.php?token=e41f8c2d9b7a4e6f1c3d5a8b0e2f4c6d \
+            /; do
+            status=$(curl -s -o /tmp/body.txt -w "%{http_code} %{redirect_url}" -m 30 \
+              -H "Cookie: __test=$COOKIE" "https://bleep.zya.me$path")
+            echo "$status  <- $path"
+          done
+
+      - name: Remove probes
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -uo pipefail
+          lftp -u "$FTP_USERNAME","$FTP_PASSWORD" ftpupload.net <<'EOF' || true
+          set ftp:ssl-allow no
+          set ftp:passive-mode on
+          set net:max-retries 3
+          set cmd:fail-exit false
+          rm -f /htdocs/probe-root.txt
+          rm -f /htdocs/public/probe-public.txt
+          rm -f /htdocs/public/build/probe-build.txt
+          rm -f /htdocs/htdocs/probe-htdocs.txt
+          bye
+          EOF
