@@ -249,18 +249,27 @@ jobs:
           if needs_sync geoip "$geoip_hash" "${FORCE_GEOIP:-}"; then sync_geoip=true; fi
           echo "Sync vendor: $sync_vendor | Sync GeoIP: $sync_geoip"
 
+          # Bootstrap (no marker on the server yet): the server already holds files from
+          # earlier deploys, so compare sizes instead of re-sending everything.
+          # Full re-upload only when the marker exists but differs, or when forced.
+          vendor_mode="--ignore-time"
+          geoip_mode="--ignore-time"
+          if [ "${FORCE_VENDOR:-}" = "true" ] || { [ "$sync_vendor" = true ] && [ -s "$WORK/remote/vendor.hash" ]; }; then
+            vendor_mode="--transfer-all"
+          fi
+          if [ "${FORCE_GEOIP:-}" = "true" ]; then geoip_mode="--transfer-all"; fi
+
           build_count=$(find public/build -type f | wc -l)
           vendor_count=$(find vendor -type f | wc -l)
 
           # ---------- Build the lftp script ----------
-          build_script() { # $1 = mirror comparison mode
-            local mode="$1"
+          build_script() { # uses $vmode / $gmode
             {
               echo "$LFTP_OPTS"
               echo "set cmd:fail-exit true"
 
               if [ "$sync_vendor" = true ]; then
-                echo "mirror -R $mode --delete --no-perms --parallel=4 --verbose vendor $REMOTE_ROOT/vendor"
+                echo "mirror -R $vmode --delete --no-perms --parallel=4 --verbose vendor $REMOTE_ROOT/vendor"
                 # Marker is written only after the mirror succeeded
                 echo "put $WORK/vendor.hash -o $REMOTE_ROOT/vendor/.deploy-hash"
               fi
@@ -273,7 +282,7 @@ jobs:
               done
 
               if [ "$sync_geoip" = true ]; then
-                echo "mirror -R $mode --no-perms --verbose storage/app/geoip $REMOTE_ROOT/storage/app/geoip"
+                echo "mirror -R $gmode --no-perms --verbose storage/app/geoip $REMOTE_ROOT/storage/app/geoip"
                 echo "put $WORK/geoip.hash -o $REMOTE_ROOT/storage/app/geoip/.deploy-hash"
               fi
 
@@ -287,18 +296,27 @@ jobs:
           }
 
           # ---------- Upload with retries ----------
-          # Attempt 1 re-uploads every file. Retries compare by size so files that
-          # already made it across are skipped and the upload can resume.
+          # Retries always compare by size so files that already made it across are
+          # skipped and the upload resumes. Progress is streamed to the console.
           ok=false
           for attempt in 1 2 3; do
-            echo "--- LFTP attempt $attempt/3 ---"
-            if [ "$attempt" -eq 1 ]; then mode="--transfer-all"; else mode="--ignore-time"; fi
-            build_script "$mode"
+            echo "--- LFTP attempt $attempt/3 (vendor: $sync_vendor, geoip: $sync_geoip) ---"
+            if [ "$attempt" -eq 1 ]; then
+              vmode="$vendor_mode"; gmode="$geoip_mode"
+            else
+              vmode="--ignore-time"; gmode="--ignore-time"
+            fi
+            build_script
+            : > "$LOG"
+            tail -n +1 -F "$LOG" 2>/dev/null &
+            tail_pid=$!
             if "${LFTP[@]}" < "$WORK/deploy.lftp" > "$LOG" 2>&1; then
+              sleep 1; kill "$tail_pid" 2>/dev/null || true
               echo "LFTP succeeded on attempt $attempt"
               ok=true
               break
             fi
+            sleep 1; kill "$tail_pid" 2>/dev/null || true
             echo "LFTP failed on attempt $attempt"
             tail -n 20 "$LOG" || true
             [ "$attempt" -lt 3 ] && { echo "Retrying in 10s..."; sleep 10; }
