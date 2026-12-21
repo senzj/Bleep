@@ -14,6 +14,10 @@ on:
         description: Re-upload the GeoIP database even if it is unchanged
         type: boolean
         default: false
+      debug_remote:
+        description: Fetch and print server logs and config for debugging (output is visible in the Actions log)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -377,30 +381,27 @@ jobs:
             vendor/composer/autoload_classmap.php
             vendor/composer/installed.json
           )
-          size_cmds=""
-          for f in "${files[@]}"; do size_cmds+="size $REMOTE_ROOT/$f; "; done
+          # Download the files and compare contents (more robust than parsing `size` output)
+          mkdir -p "$WORK/remote-vendor"
+          get_cmds=""
+          for f in "${files[@]}"; do
+            mkdir -p "$WORK/remote-vendor/$(dirname "$f")"
+            get_cmds+="get $REMOTE_ROOT/$f -o $WORK/remote-vendor/$f; "
+          done
+          "${LFTP[@]}" -e "$LFTP_OPTS; ${get_cmds}bye" > "$WORK/verify.log" 2>&1 || true
 
-          mapfile -t remote_sizes < <(
-            "${LFTP[@]}" -e "$LFTP_OPTS; ${size_cmds}bye" 2>/dev/null | grep -E '^[0-9]+$' || true
-          )
-          if [ "${#remote_sizes[@]}" -ne "${#files[@]}" ]; then
-            echo "::error::CRITICAL: could not read the size of every critical vendor file on the server"
-            exit 1
-          fi
-
-          for i in "${!files[@]}"; do
-            f="${files[$i]}"
-            local_size=$(stat -c%s "$f")
-            remote_size="${remote_sizes[$i]}"
-            if [ "$remote_size" -eq 0 ]; then
-              echo "::error::CRITICAL: $f is 0 bytes on server"
+          for f in "${files[@]}"; do
+            remote="$WORK/remote-vendor/$f"
+            if [ ! -s "$remote" ]; then
+              echo "::error::CRITICAL: $f is missing or 0 bytes on the server"
+              tail -n 20 "$WORK/verify.log" || true
               exit 1
             fi
-            if [ "$local_size" != "$remote_size" ]; then
-              echo "::error::SIZE MISMATCH: $f (local=$local_size, remote=$remote_size)"
+            if ! cmp -s "$f" "$remote"; then
+              echo "::error::CONTENT MISMATCH: $f differs from the server copy (try running with force_vendor)"
               exit 1
             fi
-            echo "[OK]  $f ($local_size bytes)"
+            echo "[OK]  $f ($(stat -c%s "$f") bytes, content identical)"
           done
           echo "All critical vendor files verified."
 
@@ -426,6 +427,63 @@ jobs:
             -G --data-urlencode "key=${SETUP_KEY}" \
             "${SITE_URL}/public/scripts/diagnose.php"
           echo ""
+
+      - name: Remote debug report
+        if: ${{ always() && inputs.debug_remote }}
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -uo pipefail
+          sudo apt-get install -y -qq lftp > /dev/null 2>&1 || true
+          D="$RUNNER_TEMP/diag"; mkdir -p "$D"
+          OPTS="set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; set net:timeout 30"
+          L=(stdbuf -oL -eL lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST")
+
+          echo "::group::Remote listings"
+          for dir in "" /public /bootstrap/cache /storage /storage/logs; do
+            echo "--- $REMOTE_ROOT$dir ---"
+            "${L[@]}" -e "$OPTS; ls $REMOTE_ROOT$dir; bye" 2>&1 | head -n 40
+          done
+          echo "::endgroup::"
+
+          "${L[@]}" -e "$OPTS; \
+            get $REMOTE_ROOT/.htaccess -o $D/root.htaccess; \
+            get $REMOTE_ROOT/public/.htaccess -o $D/public.htaccess; \
+            get $REMOTE_ROOT/index.php -o $D/root.index.php; \
+            get $REMOTE_ROOT/storage/logs/laravel.log -o $D/laravel.log; \
+            get $REMOTE_ROOT/error_log -o $D/root.error_log; \
+            get $REMOTE_ROOT/public/error_log -o $D/public.error_log; \
+            get $REMOTE_ROOT/.env -o $D/env; \
+            bye" > /dev/null 2>&1 || true
+
+          for f in root.htaccess public.htaccess root.index.php; do
+            echo "::group::$f"
+            if [ -s "$D/$f" ]; then cat "$D/$f"; else echo "(missing or empty)"; fi
+            echo "::endgroup::"
+          done
+
+          for f in laravel.log root.error_log public.error_log; do
+            echo "::group::$f (last 60 lines)"
+            if [ -s "$D/$f" ]; then tail -n 60 "$D/$f" | cut -c1-400; else echo "(missing or empty)"; fi
+            echo "::endgroup::"
+          done
+
+          # .env: never print values, only whether the important keys are set
+          echo "::group::.env check (values hidden)"
+          if [ -s "$D/env" ]; then
+            for k in APP_KEY APP_ENV APP_DEBUG APP_URL DB_CONNECTION DB_HOST DB_DATABASE DB_USERNAME DB_PASSWORD; do
+              v=$(grep -E "^$k=" "$D/env" | head -n1 | cut -d= -f2- | tr -d '\r"'"'"' ')
+              case "$k" in
+                APP_ENV|APP_DEBUG|DB_CONNECTION) echo "$k = ${v:-<empty>}" ;;
+                *) if [ -n "$v" ]; then echo "$k = <set>"; else echo "$k = <EMPTY OR MISSING>"; fi ;;
+              esac
+            done
+          else
+            echo ".env missing or empty at $REMOTE_ROOT/.env"
+          fi
+          echo "::endgroup::"
+          rm -rf "$D"
 
       - name: Failure diagnostics summary
         if: failure()
