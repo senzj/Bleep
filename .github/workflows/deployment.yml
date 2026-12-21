@@ -157,49 +157,135 @@ jobs:
           done
 
       # ---------- FTP Upload ----------
-      - name: Deploy app code via FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
-        with:
-          server: ${{ env.FTP_HOST }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          server-dir: ${{ env.REMOTE_ROOT }}/
-          local-dir: ./
-          state-name: .ftp-deploy-sync-state.json
-          timeout: 120000
-          dangerous-clean-slate: false
-          log-level: standard
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/.github/**
-            **/.vscode/**
-            **/.idea/**
-            **/*.code-workspace
-            **/node_modules/**
-            vendor/**
-            public/build/**
-            public/hot
-            storage/**
-            bootstrap/cache/**
-            **/tests/**
-            public/images/maintenance/**
-            **/.ftp-deploy-sync-state.json
-            **/.env
-            **/.env.*
-            **/.agents/**
-            **/.omo/**
-            **/.superpowers/**
-            **/AGENTS.md
-            **/boost.json
-            **/opencode.json
-            **/skills-lock.json
-            **/docs/**
-            **/public/scripts/.key
-            **/package.json
-            **/package-lock.json
-            **/vite.config.*
-            **/phpunit.xml
+      - name: Deploy app code via FTP (lftp)
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp rsync
+
+          WORK="$RUNNER_TEMP/app-deploy"
+          STAGE="$WORK/site"
+          LOG="$WORK/lftp.log"
+          mkdir -p "$STAGE" "$WORK/remote"
+
+          # Files that must never be uploaded (same list the old FTP action used)
+          cat > "$WORK/exclude.txt" <<'EOF'
+          .git*
+          .vscode/
+          .idea/
+          *.code-workspace
+          node_modules/
+          /vendor/
+          /public/build/
+          /public/hot
+          /storage/
+          /bootstrap/cache/
+          tests/
+          /public/images/maintenance/
+          .ftp-deploy-sync-state.json
+          .env
+          .env.*
+          .agents/
+          .omo/
+          .superpowers/
+          AGENTS.md
+          boost.json
+          opencode.json
+          skills-lock.json
+          docs/
+          /public/scripts/.key
+          package.json
+          package-lock.json
+          vite.config.*
+          phpunit.xml
+          EOF
+
+          rsync -a --delete --exclude-from="$WORK/exclude.txt" ./ "$STAGE/"
+          test -f "$STAGE/artisan"
+          test -f "$STAGE/public/index.php"
+
+          # Fingerprint every file; only files whose hash changed get uploaded.
+          # The manifest lives on the server and is updated only after a fully successful upload.
+          (cd "$STAGE" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$WORK/local.manifest"
+          LC_ALL=C sort "$WORK/local.manifest" > "$WORK/local.sorted"
+
+          OPTS="set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 5; set net:timeout 60; set net:reconnect-interval-base 10"
+          LFTP=(stdbuf -oL -eL lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST")
+
+          "${LFTP[@]}" -e "$OPTS; get $REMOTE_ROOT/.app-deploy-manifest -o $WORK/remote/app.manifest; bye" > /dev/null 2>&1 || true
+
+          strip_hash() { sed -E 's/^[0-9a-f]{64}  \.\///'; }
+
+          if [ -s "$WORK/remote/app.manifest" ]; then
+            LC_ALL=C sort "$WORK/remote/app.manifest" > "$WORK/remote.sorted"
+            bootstrap=false
+          else
+            : > "$WORK/remote.sorted"
+            bootstrap=true
+          fi
+
+          # New or changed files
+          LC_ALL=C comm -23 "$WORK/local.sorted" "$WORK/remote.sorted" | strip_hash > "$WORK/changed.txt"
+
+          # Files that no longer exist locally (skipped on the first sync: nothing to compare with)
+          : > "$WORK/deleted.txt"
+          if [ "$bootstrap" = false ]; then
+            strip_hash < "$WORK/local.sorted"  | LC_ALL=C sort > "$WORK/local.paths"
+            strip_hash < "$WORK/remote.sorted" | LC_ALL=C sort > "$WORK/remote.paths"
+            LC_ALL=C comm -13 "$WORK/local.paths" "$WORK/remote.paths" > "$WORK/deleted.txt"
+          fi
+
+          # Remote folders that need to exist
+          while IFS= read -r f; do dirname "$f"; done < "$WORK/changed.txt" | LC_ALL=C sort -u > "$WORK/dirs.txt" || true
+
+          n_changed=$(wc -l < "$WORK/changed.txt")
+          n_deleted=$(wc -l < "$WORK/deleted.txt")
+          echo "Local files: $(wc -l < "$WORK/local.manifest") | to upload: $n_changed | to delete: $n_deleted | first sync: $bootstrap"
+
+          build_script() {
+            {
+              echo "$OPTS"
+              echo "set cmd:fail-exit true"
+              while IFS= read -r d; do
+                if [ -n "$d" ] && [ "$d" != "." ]; then echo "mkdir -p -f \"$REMOTE_ROOT/$d\""; fi
+              done < "$WORK/dirs.txt"
+              while IFS= read -r f; do echo "put \"$STAGE/$f\" -o \"$REMOTE_ROOT/$f\""; done < "$WORK/changed.txt"
+              while IFS= read -r f; do echo "rm -f \"$REMOTE_ROOT/$f\""; done < "$WORK/deleted.txt"
+              echo "put \"$WORK/local.manifest\" -o \"$REMOTE_ROOT/.app-deploy-manifest\""
+              echo "bye"
+            } > "$WORK/app.lftp"
+          }
+
+          ok=false
+          for attempt in 1 2 3 4; do
+            echo "--- App upload attempt $attempt/4 ---"
+            build_script
+            : > "$LOG"
+            tail -n +1 -F "$LOG" 2>/dev/null &
+            tail_pid=$!
+            if "${LFTP[@]}" < "$WORK/app.lftp" > "$LOG" 2>&1; then
+              sleep 1; kill "$tail_pid" 2>/dev/null || true
+              ok=true
+              break
+            fi
+            sleep 1; kill "$tail_pid" 2>/dev/null || true
+            echo "Attempt $attempt failed"
+            tail -n 15 "$LOG" || true
+            if [ "$attempt" -lt 4 ]; then
+              wait_s=$((attempt * 30))
+              echo "Waiting ${wait_s}s so the host can release stuck connections..."
+              sleep "$wait_s"
+            fi
+          done
+
+          if [ "$ok" != true ]; then
+            echo "::error::App code upload failed after 4 attempts"
+            exit 1
+          fi
+          echo "App code upload complete: $n_changed uploaded, $n_deleted deleted"
 
       - name: Upload vendor, frontend build, and GeoIP, then verify
         env:
