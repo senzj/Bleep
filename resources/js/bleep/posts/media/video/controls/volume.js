@@ -4,14 +4,11 @@
 // slider and the percentage. Tapping outside, pressing Escape, or opening the
 // settings menu closes it. The speaker icon always reflects the current state.
 //
-// iOS Safari ignores video.volume (the OS owns the level), so there the
-// speaker button simply toggles mute and no popover is offered.
+// The slider is offered on every device, including iOS. iOS Safari may route
+// the actual level through the OS, but the popover still gives touch users the
+// same control surface as desktop instead of silently only muting.
 import { setControlIcon } from '../utils.js';
 import { setStoredVideoVolume } from '../persistence.js';
-
-const isIOS = () =>
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 export const volume = {
     name: 'volume',
@@ -46,14 +43,6 @@ export const volume = {
         const slider = bar.querySelector('[data-video-volume]');
         const label = bar.querySelector('[data-video-volume-label]');
 
-        const levelLocked = isIOS(); // no slider where the OS owns the level
-
-        if (levelLocked) {
-            panel?.remove();
-            toggleBtn?.removeAttribute('aria-haspopup');
-            toggleBtn?.removeAttribute('aria-expanded');
-        }
-
         // State: the icon and label reflect the current volume, but the slider is only updated when the user drags it. This avoids a "fighting" effect when the OS
         // changes the level (e.g., on iOS) while the user is dragging.
         // Re-rendering an SVG on every slider step made the icon flicker or lag
@@ -71,10 +60,7 @@ export const volume = {
                 setControlIcon(muteIcon, name);
             }
 
-            toggleBtn?.setAttribute(
-                'aria-label',
-                levelLocked ? (silent ? 'Unmute video' : 'Mute video') : `Volume, ${pct}%`
-            );
+            toggleBtn?.setAttribute('aria-label', `Volume, ${pct}%`);
             muteBtn?.setAttribute('aria-label', silent ? 'Unmute video' : 'Mute video');
 
             if (slider) {
@@ -94,7 +80,7 @@ export const volume = {
             syncUi();
         };
 
-        // Open / close volume panel. The panel is hidden on iOS, where the OS owns the level
+        // Open / close volume panel.
         let open = false;
 
         // Capture phase: the bar stops click/pointerdown from bubbling, so a
@@ -107,7 +93,7 @@ export const volume = {
         };
 
         function setOpen(next) {
-            if (levelLocked || !panel || next === open) return;
+            if (!panel || next === open) return;
             open = next;
 
             // Only one popup at a time: close settings BEFORE touching
@@ -132,15 +118,7 @@ export const volume = {
 
         // A tap opens the slider on every device. A long press is not needed
         // and made the control feel unresponsive on touch screens.
-        toggleBtn?.addEventListener('click', () => {
-            if (levelLocked) {
-                toggleMute();
-
-                return;
-            }
-
-            setOpen(!open);
-        });
+        toggleBtn?.addEventListener('click', () => setOpen(!open));
 
         muteBtn?.addEventListener('click', toggleMute);
 

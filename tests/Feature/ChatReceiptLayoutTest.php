@@ -35,6 +35,21 @@ it('overlays reactions on the bubble and keeps the receipt below the clock', fun
         ->toContain('hasReactions ? \'mt-6\' : \'mt-1\'');
 });
 
+it('keeps the seen receipt in the message column so it cannot widen the avatar gap', function () {
+    $bubble = file_get_contents(resource_path('js/vue/Chat/components/messages/MessageBubble.vue'));
+    $css = file_get_contents(resource_path('css/layout/chat.css'));
+
+    // Without an explicit column the receipt auto-places under the avatar,
+    // widening that column and pushing the newest own bubble away from it.
+    expect($bubble)
+        ->toContain('chat-receipt-row')
+        ->toContain("mine ? 'justify-end' : 'justify-start'");
+
+    expect($css)
+        ->toContain('.chat-start > .chat-receipt-row')
+        ->toContain('.chat-end > .chat-receipt-row');
+});
+
 it('paints the active reaction with flat colours instead of a tint', function () {
     $footer = file_get_contents(resource_path('js/vue/Chat/components/messages/MessageFooter.vue'));
 

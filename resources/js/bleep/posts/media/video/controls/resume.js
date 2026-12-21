@@ -3,7 +3,7 @@
 // "Play from start" button, so the viewer chooses instead of being dropped
 // mid-way or restarted automatically.
 import { renderIcons } from '../utils.js';
-import { isVideoSourceLoaded, loadVideoSource } from '../source.js';
+import { isVideoSourceLoaded, loadVideoSource, videoSrc } from '../source.js';
 
 export const resume = {
     name: 'resume',
@@ -36,9 +36,14 @@ export const resume = {
         // the current shell on demand like the other overlays do.
         const shell = () => video.parentElement || host;
 
+        // A source change should hide a stale prompt, but the same source
+        // reloading (viewer handoff / lazy load) must not dismiss the choice.
+        let shownSrc = '';
+
         const hide = () => {
             choice.classList.remove('is-visible');
             delete video.dataset.resumeChoice;
+            shownSrc = '';
         };
 
         const show = () => {
@@ -50,6 +55,7 @@ export const resume = {
 
             choice.classList.add('is-visible');
             video.dataset.resumeChoice = '1';
+            shownSrc = videoSrc(video);
         };
 
         const startPlayback = ({ fromStart = false } = {}) => {
@@ -76,15 +82,39 @@ export const resume = {
             });
         });
 
-        continueBtn?.addEventListener('click', (event) => {
-            event.preventDefault();
-            startPlayback();
-        });
+        // Touch browsers can swallow a click when the video surface is also
+        // handling pointer gestures. Act on pointerup as well, then ignore the
+        // click that follows so one tap cannot start playback twice.
+        let lastPointerActivation = 0;
 
-        restartBtn?.addEventListener('click', (event) => {
+        const activate = (handler) => (event) => {
+            if (event.type === 'pointerup' && event.pointerType === 'mouse' && event.button !== 0) {
+                return;
+            }
+
             event.preventDefault();
-            startPlayback({ fromStart: true });
-        });
+            event.stopPropagation();
+
+            const now = Date.now();
+
+            if (event.type === 'click' && now - lastPointerActivation < 600) {
+                return;
+            }
+
+            if (event.type === 'pointerup') {
+                lastPointerActivation = now;
+            }
+
+            handler();
+        };
+
+        const continuePlayback = activate(() => startPlayback());
+        const restartPlayback = activate(() => startPlayback({ fromStart: true }));
+
+        continueBtn?.addEventListener('pointerup', continuePlayback);
+        restartBtn?.addEventListener('pointerup', restartPlayback);
+        continueBtn?.addEventListener('click', continuePlayback);
+        restartBtn?.addEventListener('click', restartPlayback);
 
         video.addEventListener('bleep:video-position-restored', () => {
             show();
@@ -97,7 +127,25 @@ export const resume = {
             }
         });
 
-        video.addEventListener('play', hide);
-        video.addEventListener('loadstart', hide);
+        video.addEventListener('play', () => {
+            // Autoplay can race the restore event on mobile. Keep the prompt
+            // in front until the viewer actually chooses.
+            if (video.dataset.resumeChoice === '1') {
+                video.dataset.policyPause = '1';
+                video.pause();
+
+                return;
+            }
+
+            hide();
+        });
+
+        video.addEventListener('loadstart', () => {
+            if (choice.classList.contains('is-visible') && videoSrc(video) === shownSrc) {
+                return;
+            }
+
+            hide();
+        });
     },
 };

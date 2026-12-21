@@ -90,6 +90,17 @@ body[data-chat-page='1'] {
     min-width: 0;
 }
 
+/* The receipt row is a grid child too; without an explicit column it
+   auto-places under the avatar and lets long names widen the avatar track,
+   opening a gap between the newest bubble and the profile picture. */
+.chat-start > .chat-receipt-row {
+    grid-column-start: 2;
+}
+
+.chat-end > .chat-receipt-row {
+    grid-column-start: 1;
+}
+
 /* Both sides keep the avatar column so every message shows who sent it. */
 .chat-end .chat-image {
     overflow: hidden;

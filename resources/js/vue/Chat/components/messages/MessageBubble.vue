@@ -795,7 +795,7 @@ onUnmounted(() => {
                      never only the reader's own last bubble. -->
                 <div
                     v-if="showSeenReceipt && !isDeleted"
-                    class="mt-1 flex w-full"
+                    class="chat-receipt-row mt-1 flex w-full"
                     :class="mine ? 'justify-end' : 'justify-start'"
                 >
                     <MessageSeen

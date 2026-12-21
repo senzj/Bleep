@@ -111,7 +111,9 @@ it('offers continue watching or play from start when a saved position is restore
         ->toContain("video.dataset.resumeChoice = '1'")
         ->toContain('video.currentTime = 0')
         ->toContain("video.dataset.policyPause = '1'")
-        ->toContain("video.addEventListener('play', hide)");
+        ->toContain("continueBtn?.addEventListener('pointerup'")
+        ->toContain("restartBtn?.addEventListener('pointerup'")
+        ->toContain("video.addEventListener('play', () =>");
 
     expect($autoplay)
         ->toContain("video.dataset.resumeChoice === '1'");
@@ -187,11 +189,60 @@ it('moves the post and comment more-actions controls away from video overlay but
     $actions = file_get_contents(resource_path('js/vue/Chat/components/messages/MessageActions.vue'));
 
     expect(strpos($bleep, '<x-dropdown.action') < strpos($bleep, 'Timestamp - desktop only'))->toBeTrue();
-    expect($bleep)->toContain('pr-14 md:pr-0');
+    expect($bleep)
+        ->not->toContain('pr-14')
+        ->toContain('<div class="flex items-start gap-3">');
 
     expect(strpos($comments, '<DropdownMenu') < strpos($comments, 'class="text-xs text-base-content/50 comment-date"'))->toBeTrue();
 
     expect(strpos($actions, 'aria-label="More actions"') < strpos($actions, 'aria-label="Add reaction"'))->toBeTrue();
+});
+
+it('offers the volume slider on mobile and iOS instead of muting only', function () {
+    $volume = file_get_contents(resource_path('js/bleep/posts/media/video/controls/volume.js'));
+
+    expect($volume)
+        ->not->toContain('levelLocked')
+        ->not->toContain('isIOS')
+        ->not->toContain('panel?.remove()')
+        ->toContain("toggleBtn?.addEventListener('click', () => setOpen(!open))")
+        ->toContain('bleep-video-volume-slider');
+});
+
+it('resumes playback after a fullscreen seek or skip instead of reloading', function () {
+    $autoplay = file_get_contents(resource_path('js/bleep/posts/media/video/autoplay.js'));
+    $timeline = file_get_contents(resource_path('js/bleep/posts/media/video/controls/timeline.js'));
+    $gestures = file_get_contents(resource_path('js/bleep/posts/media/video/controls/gestures.js'));
+
+    expect($autoplay)
+        ->toContain('playbackIntent')
+        ->toContain('resumeAfterSeek')
+        ->toContain("video.addEventListener('seeking'")
+        ->toContain("video.addEventListener('seeked'")
+        ->toContain('video.play().catch(() => {})');
+
+    // Seeking and skipping assign currentTime, so the playback policy above is
+    // the single place that restores playback without rebuilding the viewer.
+    expect($timeline)->toContain('video.currentTime =');
+    expect($gestures)->toContain('video.currentTime = clamp(');
+});
+
+it('shrinks a scrolled-past video into a tappable closable mini player', function () {
+    $visibility = file_get_contents(resource_path('js/bleep/posts/media/visibility.js'));
+    $css = file_get_contents(resource_path('css/bleep/media/mini-player.css'));
+
+    expect($visibility)
+        ->toContain('promote(media, { compact: true })')
+        ->toContain('bleep-mini-player--compact')
+        ->toContain('function postIdFor')
+        ->toContain('window.location.href = `/bleeps/${encodeURIComponent(bleepId)}`')
+        ->toContain('bleep-mini-close')
+        ->toContain('media.pause()');
+
+    expect($css)
+        ->toContain('.bleep-mini-player--compact')
+        ->toContain('max-height: 7rem')
+        ->toContain('.bleep-mini-close');
 });
 
 it('lists every css and js asset in the vite config', function () {

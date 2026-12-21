@@ -26,12 +26,14 @@ it('allows authenticated users to create a bleep', function () {
 });
 
 it('accepts poetry-length bleeps up to the extended limit', function () {
+    expect(Bleep::MAX_MESSAGE_LENGTH)->toBe(50000);
+
     $user = User::factory()->create();
-    $message = substr(
-        str_repeat('A long line of poetry. ', 250),
+    $message = rtrim(substr(
+        str_repeat('A long line of poetry. ', 3000),
         0,
         Bleep::MAX_MESSAGE_LENGTH,
-    );
+    ));
 
     $this->actingAs($user)
         ->postJson('/bleeps', ['message' => $message])

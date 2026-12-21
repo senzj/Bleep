@@ -187,7 +187,13 @@
         return meta;
     }
 
-    function promote(media) {
+    function postIdFor(wrapper) {
+        return wrapper.closest('[data-bleep-card]')?.dataset.bleepCard
+            || wrapper.closest('[data-bleep-id]')?.dataset.bleepId
+            || '';
+    }
+
+    function promote(media, { compact = false } = {}) {
         if (!media || isPromoted(media)) {
             return;
         }
@@ -229,9 +235,15 @@
         wrapper.classList.add('bleep-mini-player');
         wrapper.dataset.miniPromoted = '1';
 
+        if (compact) {
+            wrapper.classList.add('bleep-mini-player--compact');
+        }
+
         wrapper.querySelector(':scope > [data-mini-meta]')?.remove();
 
-        const meta = buildMiniMeta(wrapper);
+        // The compact PiP is deliberately just the picture and controls; the
+        // full header is only useful for the manual mini player.
+        const meta = compact ? null : buildMiniMeta(wrapper);
 
         if (meta) {
             wrapper.insertBefore(meta, wrapper.firstChild);
@@ -240,23 +252,80 @@
             wrapper.style.setProperty('--bleep-mini-meta-height', `${meta.offsetHeight}px`);
         }
 
-        const restoreButton = document.createElement('button');
-        restoreButton.type = 'button';
-        restoreButton.className = 'bleep-mini-restore btn btn-circle btn-xs';
-        restoreButton.setAttribute('aria-label', 'Return player to the page');
-        restoreButton.title = 'Return player to the page';
-        restoreButton.innerHTML = '<i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>';
-        restoreButton.addEventListener('click', (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            restoreMini({ scrollIntoView: true });
-        });
-        wrapper.appendChild(restoreButton);
+        const openPost = compact
+            ? (event) => {
+                // Let the player controls and the close button handle their
+                // own taps; everything else opens the post behind the PiP.
+                if (event.target.closest('button, a, input, [data-video-controls], [data-media-controls]')) {
+                    return;
+                }
 
-        promoted = { media, wrapper, placeholder, wasOutOfView: false };
+                const bleepId = postIdFor(wrapper);
+
+                if (!bleepId) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+                window.location.href = `/bleeps/${encodeURIComponent(bleepId)}`;
+            }
+            : null;
+
+        if (openPost) {
+            wrapper.addEventListener('click', openPost);
+        }
+
+        let closeButton = null;
+
+        if (compact) {
+            closeButton = document.createElement('button');
+            closeButton.type = 'button';
+            closeButton.className = 'bleep-mini-close btn btn-circle btn-xs';
+            closeButton.setAttribute('aria-label', 'Close mini player and stop playback');
+            closeButton.title = 'Close and stop playback';
+            closeButton.innerHTML = '<i data-lucide="x" class="w-3.5 h-3.5"></i>';
+            closeButton.addEventListener('click', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+
+                try {
+                    media.pause();
+                } catch {
+                    /* no-op */
+                }
+
+                restoreMini();
+            });
+            wrapper.appendChild(closeButton);
+            renderIcons(closeButton);
+        } else {
+            const restoreButton = document.createElement('button');
+            restoreButton.type = 'button';
+            restoreButton.className = 'bleep-mini-restore btn btn-circle btn-xs';
+            restoreButton.setAttribute('aria-label', 'Return player to the page');
+            restoreButton.title = 'Return player to the page';
+            restoreButton.innerHTML = '<i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>';
+            restoreButton.addEventListener('click', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                restoreMini({ scrollIntoView: true });
+            });
+            wrapper.appendChild(restoreButton);
+            renderIcons(restoreButton);
+        }
+
+        promoted = {
+            media,
+            wrapper,
+            placeholder,
+            wasOutOfView: false,
+            compact,
+            openPost,
+            closeButton,
+        };
 
         miniAnchorObserver?.observe(placeholder);
-        renderIcons(restoreButton);
         renderIcons(placeholder);
         updateControls(media);
     }
@@ -266,15 +335,20 @@
             return;
         }
 
-        const { media, wrapper, placeholder } = promoted;
+        const { media, wrapper, placeholder, compact, openPost } = promoted;
 
         miniAnchorObserver?.unobserve(placeholder);
         placeholder.remove();
-        wrapper.classList.remove('bleep-mini-player');
+        wrapper.classList.remove('bleep-mini-player', 'bleep-mini-player--compact');
         delete wrapper.dataset.miniPromoted;
         wrapper.querySelector(':scope > .bleep-mini-restore')?.remove();
+        wrapper.querySelector(':scope > .bleep-mini-close')?.remove();
         wrapper.querySelector(':scope > [data-mini-meta]')?.remove();
         wrapper.style.removeProperty('--bleep-mini-meta-height');
+
+        if (compact && openPost) {
+            wrapper.removeEventListener('click', openPost);
+        }
 
         promoted = null;
         updateControls(media);
@@ -456,10 +530,27 @@
         }
 
         const mode = modeFor(media);
+        const isVideo = media.tagName === 'VIDEO';
 
         if (mode === 'pause') {
             pauseMedia(media);
-        } else if (mode === 'pip' && (!promoted || isPromoted(media))) {
+
+            return;
+        }
+
+        if (promoted && !isPromoted(media)) {
+            return;
+        }
+
+        // Videos that keep playing after scrolling get a small, unobtrusive
+        // PiP. The full mini player stays available from the manual button.
+        if (isVideo && (mode === 'pip' || mode === 'background')) {
+            promote(media, { compact: true });
+
+            return;
+        }
+
+        if (mode === 'pip') {
             promote(media);
         }
     }

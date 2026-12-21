@@ -237,7 +237,7 @@
                         </div>
 
                         {{-- Left --}}
-                        <div class="flex items-start gap-3 pr-14 md:pr-0">
+                        <div class="flex items-start gap-3">
 
                             @auth
                                 <x-dropdown.action :bleep="$bleep" />

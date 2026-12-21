@@ -190,7 +190,17 @@ export function pauseProgrammatically(media) {
 
 /** play/pause listeners that implement the single-player + user-pause rules. */
 export function bindPlaybackPolicy(video) {
+    // iOS pauses some clips while the native fullscreen player seeks or skips.
+    // Remember whether playback was actually running so the seek can resume it
+    // without reloading the source (and therefore without rebuilding the
+    // viewer). A normal pause clears the intent; a pause caused by seeking
+    // does not.
+    let playbackIntent = !video.paused;
+    let resumeAfterSeek = false;
+
     video.addEventListener('play', () => {
+        playbackIntent = true;
+        resumeAfterSeek = false;
         delete video.dataset.policyPause;
         delete video.dataset.userPaused;
 
@@ -214,17 +224,46 @@ export function bindPlaybackPolicy(video) {
     // policyPause marker and are not treated as user intent.
     video.addEventListener('pause', () => {
         if (video.dataset.policyPause === '1') {
+            playbackIntent = false;
             delete video.dataset.policyPause;
 
             return;
         }
+
+        // The browser briefly pauses while scrubbing in the iOS fullscreen
+        // player; that is not the viewer choosing to stop.
+        if (video.seeking || resumeAfterSeek) {
+            return;
+        }
+
+        playbackIntent = false;
 
         if (!video.ended) {
             video.dataset.userPaused = '1';
         }
     });
 
+    video.addEventListener('seeking', () => {
+        if (playbackIntent && !video.ended) {
+            resumeAfterSeek = true;
+        }
+    });
+
+    video.addEventListener('seeked', () => {
+        if (!resumeAfterSeek) return;
+
+        resumeAfterSeek = false;
+
+        if (video.paused && !video.ended) {
+            video.play().catch(() => {});
+        }
+    });
+
     // The next video is warmed only after the current one is done, so a feed
     // never opens a stream for tiles the viewer has not reached yet.
-    video.addEventListener('ended', () => prefetchNextVideo(video));
+    video.addEventListener('ended', () => {
+        playbackIntent = false;
+        resumeAfterSeek = false;
+        prefetchNextVideo(video);
+    });
 }

@@ -185,6 +185,81 @@
     background: rgb(0 0 0 / 0.75);
 }
 
+/* Compact PiP for a video that was left behind while scrolling. It keeps the
+   picture and the essential controls but drops the header so it stays out of
+   the way. Tapping the picture opens the post; the close button stops it. */
+.bleep-mini-player--compact,
+.bleep-mini-player--compact > div,
+.bleep-mini-player--compact video {
+    height: auto !important;
+    max-height: 7rem !important;
+}
+
+.bleep-mini-player--compact {
+    width: min(11.5rem, calc(100vw - 1.5rem)) !important;
+    max-width: calc(100vw - 1.5rem) !important;
+    border-radius: 0.75rem;
+    cursor: pointer;
+}
+
+.bleep-mini-player--compact video {
+    width: 100% !important;
+    object-fit: cover !important;
+}
+
+.bleep-mini-player--compact .bleep-mini-meta,
+.bleep-mini-player--compact .bleep-media-controls--overlay {
+    display: none !important;
+}
+
+.bleep-mini-player--compact .bleep-video-controls {
+    gap: 0.2rem;
+    padding: 0.35rem 0.35rem 0.3rem;
+}
+
+.bleep-mini-player--compact .bleep-video-controls [data-video-download],
+.bleep-mini-player--compact .bleep-video-controls [data-video-settings],
+.bleep-mini-player--compact .bleep-video-controls [data-video-fullscreen],
+.bleep-mini-player--compact .bleep-video-controls [data-video-current],
+.bleep-mini-player--compact .bleep-video-controls [data-video-duration] {
+    display: none !important;
+}
+
+.bleep-mini-player--compact .bleep-video-controls .btn {
+    width: 1.5rem;
+    min-height: 1.5rem;
+    height: 1.5rem;
+}
+
+.bleep-mini-player--compact .bleep-video-resume {
+    gap: 0.35rem;
+    padding: 0.35rem;
+}
+
+.bleep-mini-player--compact .bleep-video-resume__continue {
+    padding: 0.45rem 0.7rem;
+    font-size: 0.7rem;
+}
+
+.bleep-mini-player--compact .bleep-video-resume__restart {
+    bottom: calc(3rem + env(safe-area-inset-bottom));
+    font-size: 0.65rem;
+}
+
+.bleep-mini-close {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.25rem;
+    z-index: 40;
+    color: #fff;
+    background: rgb(0 0 0 / 0.55);
+    border: 0;
+}
+
+.bleep-mini-close:hover {
+    background: rgb(0 0 0 / 0.75);
+}
+
 @keyframes bleep-mini-in {
     from { opacity: 0; transform: translateY(8px) scale(0.98); }
     to { opacity: 1; transform: none; }
