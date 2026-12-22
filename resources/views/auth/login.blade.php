@@ -100,7 +100,7 @@
                         <a href="{{ route('register') }}" class="link link-primary font-medium">Create account</a>
                     </p>
                     <p class="mt-2 text-center text-sm">
-                        Just browsing?
+                        Want to Share your thoughts anonymously?
                         <a href="{{ route('bulletin.index') }}" class="link link-hover font-medium">Read the bulletin board</a>
                     </p>
                 </div>
