@@ -498,7 +498,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "Running setup.php..."
-          curl -fsSL --max-time 120 --retry 3 --retry-delay 10 --retry-all-errors \
+          curl -fsSL --http1.1 -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" \
+            --max-time 120 --retry 4 --retry-delay 20 --retry-all-errors \
             -G --data-urlencode "key=${SETUP_KEY}" \
             "${SITE_URL}/public/scripts/setup.php"
           echo ""
@@ -509,7 +510,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "Running diagnose.php..."
-          curl -fsSL --max-time 60 --retry 3 --retry-delay 10 --retry-all-errors \
+          curl -fsSL --http1.1 -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" \
+            --max-time 60 --retry 4 --retry-delay 20 --retry-all-errors \
             -G --data-urlencode "key=${SETUP_KEY}" \
             "${SITE_URL}/public/scripts/diagnose.php"
           echo ""
