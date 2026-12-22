@@ -368,7 +368,6 @@ jobs:
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-          SETUP_KEY: ${{ secrets.SETUP_KEY }}
           FORCE_VENDOR: ${{ inputs.force_vendor }}
           FORCE_GEOIP: ${{ inputs.force_geoip }}
           GEOIP_SYNC: ${{ steps.geoip.outputs.sync }}
@@ -384,12 +383,7 @@ jobs:
 
           WORK="$RUNNER_TEMP/deploy"
           LOG="$WORK/lftp.log"
-          KEY_FILE="$WORK/deploy_key"
           mkdir -p "$WORK/remote"
-          trap 'rm -f "$KEY_FILE"' EXIT
-
-          # printf (not echo) so no trailing newline ends up in the key file
-          printf '%s' "$SETUP_KEY" > "$KEY_FILE"
 
           # stdbuf -oL/-eL: line-buffer lftp output so progress shows up live in the log
           LFTP=(stdbuf -oL -eL lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST")
@@ -441,7 +435,8 @@ jobs:
                 echo "put $WORK/vendor.hash -o $REMOTE_ROOT/vendor/.deploy-hash"
               fi
 
-              echo "put $KEY_FILE -o $REMOTE_ROOT/public/scripts/.key"
+              # the old setup.php deploy key must not stay in the web root
+              echo "rm -f $REMOTE_ROOT/public/scripts/.key"
 
               for d in storage/framework/cache/data storage/framework/sessions \
                        storage/framework/views storage/logs bootstrap/cache; do
@@ -582,10 +577,10 @@ jobs:
 
       # ---------- Post-deploy ----------
       # The host puts an anti-bot JavaScript challenge (aes.js + a __test cookie) in front of
-      # the site. A plain curl gets that HTML page with status 200 and setup.php never runs,
+      # the site. A plain curl gets that HTML page with status 200 and the script never runs,
       # so the helper below solves the challenge the way a browser does and fails loudly if
       # it still does not reach the script.
-      - name: Run setup and diagnostics
+      - name: Run provisioning
         env:
           SETUP_KEY: ${{ secrets.SETUP_KEY }}
         run: |
@@ -609,9 +604,9 @@ jobs:
           cookie=""
           for attempt in 1 2 3 4 5; do
             extra=()
-            if [ -n "$cookie" ]; then extra=(-b "__test=$cookie" --data-urlencode "i=1"); fi
+            if [ -n "$cookie" ]; then extra=(-G -b "__test=$cookie" --data-urlencode "i=1"); fi
             raw=$(curl -sS --http1.1 -A "$UA" --max-time "$max" -w $'\n%{http_code}' \
-                    -G --data-urlencode "key=$SETUP_KEY" "${extra[@]}" "$SITE_URL$path" 2>&1) || true
+                    -H "X-Script-Key: $SETUP_KEY" "${extra[@]}" "$SITE_URL$path" 2>&1) || true
             code="${raw##*$'\n'}"
             body="${raw%$'\n'*}"
 
@@ -628,6 +623,10 @@ jobs:
               echo "[attempt $attempt] HTTP status: ${code:-none}"
               printf '%s\n' "$body" | head -c 1500
               echo ""
+              case "$code" in
+                403) echo "::error::$path answered 403: the SETUP_KEY secret must equal SCRIPT_SECRET_KEY in the server .env"; exit 1 ;;
+                404) echo "::error::$path answered 404: is public/scripts/provision.php deployed? Use /scripts/..., not /public/scripts/..."; exit 1 ;;
+              esac
             fi
             sleep 20
           done
@@ -636,12 +635,20 @@ jobs:
           HIT
           chmod +x "$RUNNER_TEMP/hit.sh"
 
-          echo "Running setup.php..."
-          "$RUNNER_TEMP/hit.sh" /public/scripts/setup.php 120
+          # provision.php streams its output with HTTP 200, so read its last line (RESULT: ...)
+          echo "Running provision.php..."
+          "$RUNNER_TEMP/hit.sh" /scripts/provision.php 300 | tee "$RUNNER_TEMP/provision.out"
           echo ""
-          echo "Running diagnose.php..."
-          "$RUNNER_TEMP/hit.sh" /public/scripts/diagnose.php 60
-          echo ""
+
+          if grep -q '^RESULT: FAILED' "$RUNNER_TEMP/provision.out"; then
+            echo "::error::provision.php reported failed steps (see the output above)"
+            exit 1
+          elif grep -q '^RESULT: OK (with warnings)' "$RUNNER_TEMP/provision.out"; then
+            echo "::warning::provision.php finished with warnings (see the output above)"
+          elif ! grep -q '^RESULT: OK' "$RUNNER_TEMP/provision.out"; then
+            echo "::error::provision.php did not print a RESULT line, so it probably stopped early"
+            exit 1
+          fi
 
       - name: Remote debug report
         if: ${{ always() && inputs.debug_remote }}
