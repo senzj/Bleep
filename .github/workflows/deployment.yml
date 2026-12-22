@@ -14,6 +14,10 @@ on:
         description: Re-upload the GeoIP database even if it is unchanged
         type: boolean
         default: false
+      force_app:
+        description: Re-upload every app file, ignoring what the server's manifest says is current
+        type: boolean
+        default: false
       debug_remote:
         description: Fetch and print server logs and config for debugging (output is visible in the Actions log)
         type: boolean
@@ -121,29 +125,93 @@ jobs:
           npm run build
           test -s public/build/manifest.json
 
-      - name: Download GeoIP database
+      # GeoIP: only download and upload when the server is missing the file or has an older
+      # DB-IP edition. The edition (YYYY-MM) is stored next to the file in .geoip-version.
+      - name: Check GeoIP database on server
+        id: geoip
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FORCE_GEOIP: ${{ inputs.force_geoip }}
         run: |
           set -euo pipefail
-          mkdir -p storage/app/geoip
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp
+
+          # Newest published edition: this month, else last month
+          # (last month is computed from the 1st so e.g. Mar 31 does not resolve to March)
           this_month=$(date -u +%Y-%m)
-          # Compute "last month" from the 1st so e.g. Mar 31 does not resolve to March.
           last_month=$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m)
-          downloaded=0
+          latest=""
           for month in "$this_month" "$last_month"; do
-            if curl -fsSL --retry 3 --retry-delay 5 \
-                 "https://download.db-ip.com/free/dbip-city-lite-$month.mmdb.gz" \
-                 | gunzip > /tmp/dbip-city-lite.mmdb \
-               && test -s /tmp/dbip-city-lite.mmdb; then
-              mv /tmp/dbip-city-lite.mmdb storage/app/geoip/dbip-city-lite.mmdb
-              echo "Using DB-IP database for $month"
-              downloaded=1
+            if curl -fsSIL --retry 3 --retry-delay 5 -o /dev/null \
+                 "https://download.db-ip.com/free/dbip-city-lite-$month.mmdb.gz"; then
+              latest="$month"
               break
             fi
           done
-          if [ "$downloaded" -ne 1 ]; then
-            echo "::error::Failed to download or verify the DB-IP GeoIP database for the current or previous month."
+
+          D="$RUNNER_TEMP/geoip-check"
+          mkdir -p "$D"
+          OPTS="set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; set net:timeout 30; set net:reconnect-interval-base 10"
+          LFTP=(lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST")
+          REMOTE_FILE="$REMOTE_ROOT/$GEOIP_REMOTE_DIR/dbip-city-lite.mmdb"
+
+          "${LFTP[@]}" -e "$OPTS; get $REMOTE_ROOT/$GEOIP_REMOTE_DIR/.geoip-version -o $D/version; bye" > /dev/null 2>&1 || true
+          installed=$(tr -d '[:space:]' < "$D/version" 2>/dev/null || true)
+
+          # Does the file exist on the server, and is it plausibly complete (> 1 MB)?
+          listing=$("${LFTP[@]}" -e "$OPTS; ls $REMOTE_FILE; bye" 2>&1 || true)
+          line=$(printf '%s\n' "$listing" | grep 'dbip-city-lite\.mmdb' | grep -viE 'no such|not found|failed|error' | head -n 1 || true)
+          file_exists=false
+          if [ -n "$line" ]; then
+            file_exists=true
+            remote_size=$(printf '%s\n' "$line" | awk '{print $5}')
+            if [[ "$remote_size" =~ ^[0-9]+$ ]] && [ "$remote_size" -lt 1000000 ]; then
+              echo "Server file is only $remote_size bytes, treating it as incomplete"
+              file_exists=false
+            fi
+          fi
+
+          sync=false
+          if [ -z "$latest" ]; then
+            if [ "${FORCE_GEOIP:-}" = "true" ] || [ "$file_exists" = false ]; then
+              echo "::warning::DB-IP could not be reached and the server has no usable GeoIP file; continuing without one."
+            else
+              echo "DB-IP could not be reached; keeping the file on the server (edition: ${installed:-unknown})."
+            fi
+          elif [ "${FORCE_GEOIP:-}" = "true" ]; then
+            sync=true; echo "GeoIP: forced upload of $latest"
+          elif [ "$file_exists" = false ]; then
+            sync=true; echo "GeoIP: missing on the server, uploading $latest"
+          elif [ "$installed" != "$latest" ]; then
+            sync=true; echo "GeoIP: server has '${installed:-unknown}', latest is $latest, uploading"
+          else
+            echo "GeoIP: server already has $latest, skipping download and upload"
+          fi
+
+          {
+            echo "sync=$sync"
+            echo "month=$latest"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download GeoIP database
+        if: steps.geoip.outputs.sync == 'true'
+        env:
+          GEOIP_MONTH: ${{ steps.geoip.outputs.month }}
+        run: |
+          set -euo pipefail
+          mkdir -p storage/app/geoip
+          curl -fsSL --retry 3 --retry-delay 5 \
+            "https://download.db-ip.com/free/dbip-city-lite-$GEOIP_MONTH.mmdb.gz" \
+            | gunzip > /tmp/dbip-city-lite.mmdb
+          size=$(stat -c%s /tmp/dbip-city-lite.mmdb)
+          if [ "$size" -lt 1000000 ]; then
+            echo "::error::Downloaded GeoIP database is only $size bytes, refusing to use it."
             exit 1
           fi
+          mv /tmp/dbip-city-lite.mmdb storage/app/geoip/dbip-city-lite.mmdb
+          echo "Downloaded DB-IP City Lite $GEOIP_MONTH ($size bytes)"
 
       - name: Prepare storage placeholders
         run: |
@@ -163,6 +231,7 @@ jobs:
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FORCE_APP: ${{ inputs.force_app }}
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -220,6 +289,12 @@ jobs:
           "${LFTP[@]}" -e "$OPTS; get $REMOTE_ROOT/.app-deploy-manifest -o $WORK/remote/app.manifest; bye" > /dev/null 2>&1 || true
 
           strip_hash() { sed -E 's/^[0-9a-f]{64}  \.\///'; }
+
+          # force_app: pretend the server has nothing, so every file is uploaded again
+          if [ "${FORCE_APP:-}" = "true" ]; then
+            echo "force_app is set: re-uploading every app file"
+            rm -f "$WORK/remote/app.manifest"
+          fi
 
           if [ -s "$WORK/remote/app.manifest" ]; then
             LC_ALL=C sort "$WORK/remote/app.manifest" > "$WORK/remote.sorted"
@@ -296,12 +371,14 @@ jobs:
           SETUP_KEY: ${{ secrets.SETUP_KEY }}
           FORCE_VENDOR: ${{ inputs.force_vendor }}
           FORCE_GEOIP: ${{ inputs.force_geoip }}
+          GEOIP_SYNC: ${{ steps.geoip.outputs.sync }}
+          GEOIP_MONTH: ${{ steps.geoip.outputs.month }}
         run: |
           set -euo pipefail
           umask 077
 
           test -s public/build/manifest.json
-          test -s storage/app/geoip/dbip-city-lite.mmdb
+          if [ "${GEOIP_SYNC:-false}" = true ]; then test -s storage/app/geoip/dbip-city-lite.mmdb; fi
           sudo apt-get update -qq
           sudo apt-get install -y -qq lftp
 
@@ -320,16 +397,15 @@ jobs:
 
           # ---------- Decide what actually needs uploading ----------
           # vendor/ only changes when composer.json/composer.lock (or PHP version) change,
-          # and the GeoIP db only changes monthly. Compare content fingerprints against
-          # markers stored on the server instead of diffing thousands of files over FTP.
+          # (the GeoIP edition was already compared in the earlier GeoIP check). Compare
+          # fingerprints against markers stored on the server instead of diffing thousands
+          # of files over FTP.
           vendor_hash=$({ echo "php=$PHP_VERSION"; cat composer.json composer.lock; } | sha256sum | cut -d' ' -f1)
-          geoip_hash=$(sha256sum storage/app/geoip/dbip-city-lite.mmdb | cut -d' ' -f1)
           printf '%s' "$vendor_hash" > "$WORK/vendor.hash"
-          printf '%s' "$geoip_hash" > "$WORK/geoip.hash"
+          printf '%s' "${GEOIP_MONTH:-}" > "$WORK/geoip.hash"
 
           "${LFTP[@]}" -e "$LFTP_OPTS; \
             get $REMOTE_ROOT/vendor/.deploy-hash -o $WORK/remote/vendor.hash; \
-            get $REMOTE_ROOT/$GEOIP_REMOTE_DIR/.deploy-hash -o $WORK/remote/geoip.hash; \
             bye" > /dev/null 2>&1 || true
 
           needs_sync() { # name, local hash, force flag
@@ -337,20 +413,18 @@ jobs:
           }
 
           sync_vendor=false
-          sync_geoip=false
+          sync_geoip="${GEOIP_SYNC:-false}"
           if needs_sync vendor "$vendor_hash" "${FORCE_VENDOR:-}"; then sync_vendor=true; fi
-          if needs_sync geoip "$geoip_hash" "${FORCE_GEOIP:-}"; then sync_geoip=true; fi
           echo "Sync vendor: $sync_vendor | Sync GeoIP: $sync_geoip"
 
           # Bootstrap (no marker on the server yet): the server already holds files from
           # earlier deploys, so compare sizes instead of re-sending everything.
           # Full re-upload only when the marker exists but differs, or when forced.
           vendor_mode="--ignore-time"
-          geoip_mode="--ignore-time"
+          geoip_mode="--transfer-all"   # a single file, and only when the edition changed
           if [ "${FORCE_VENDOR:-}" = "true" ] || { [ "$sync_vendor" = true ] && [ -s "$WORK/remote/vendor.hash" ]; }; then
             vendor_mode="--transfer-all"
           fi
-          if [ "${FORCE_GEOIP:-}" = "true" ]; then geoip_mode="--transfer-all"; fi
 
           build_count=$(find public/build -type f | wc -l)
           vendor_count=$(find vendor -type f | wc -l)
@@ -376,7 +450,7 @@ jobs:
 
               if [ "$sync_geoip" = true ]; then
                 echo "mirror -R $gmode --no-perms --verbose storage/app/geoip $REMOTE_ROOT/$GEOIP_REMOTE_DIR"
-                echo "put $WORK/geoip.hash -o $REMOTE_ROOT/$GEOIP_REMOTE_DIR/.deploy-hash"
+                echo "put $WORK/geoip.hash -o $REMOTE_ROOT/$GEOIP_REMOTE_DIR/.geoip-version"
               fi
 
               # Assets first, manifest last, so the site never points at missing files
