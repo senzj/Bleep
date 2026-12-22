@@ -14,6 +14,10 @@ on:
         description: Re-upload the GeoIP database even if it is unchanged
         type: boolean
         default: false
+      force_app:
+        description: Re-upload every app file, ignoring what the server's manifest says is current
+        type: boolean
+        default: false
       debug_remote:
         description: Fetch and print server logs and config for debugging (output is visible in the Actions log)
         type: boolean
@@ -28,6 +32,8 @@ env:
   FTP_HOST: ftpupload.net
   REMOTE_ROOT: /htdocs
   SITE_URL: https://bleep.zya.me
+  # Folder (relative to REMOTE_ROOT) where the app looks for the GeoIP .mmdb file
+  GEOIP_REMOTE_DIR: storage/app/geoip
 
 concurrency:
   group: deploy
@@ -119,29 +125,93 @@ jobs:
           npm run build
           test -s public/build/manifest.json
 
-      - name: Download GeoIP database
+      # GeoIP: only download and upload when the server is missing the file or has an older
+      # DB-IP edition. The edition (YYYY-MM) is stored next to the file in .geoip-version.
+      - name: Check GeoIP database on server
+        id: geoip
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FORCE_GEOIP: ${{ inputs.force_geoip }}
         run: |
           set -euo pipefail
-          mkdir -p storage/app/geoip
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp
+
+          # Newest published edition: this month, else last month
+          # (last month is computed from the 1st so e.g. Mar 31 does not resolve to March)
           this_month=$(date -u +%Y-%m)
-          # Compute "last month" from the 1st so e.g. Mar 31 does not resolve to March.
           last_month=$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m)
-          downloaded=0
+          latest=""
           for month in "$this_month" "$last_month"; do
-            if curl -fsSL --retry 3 --retry-delay 5 \
-                 "https://download.db-ip.com/free/dbip-city-lite-$month.mmdb.gz" \
-                 | gunzip > /tmp/dbip-city-lite.mmdb \
-               && test -s /tmp/dbip-city-lite.mmdb; then
-              mv /tmp/dbip-city-lite.mmdb storage/app/geoip/dbip-city-lite.mmdb
-              echo "Using DB-IP database for $month"
-              downloaded=1
+            if curl -fsSIL --retry 3 --retry-delay 5 -o /dev/null \
+                 "https://download.db-ip.com/free/dbip-city-lite-$month.mmdb.gz"; then
+              latest="$month"
               break
             fi
           done
-          if [ "$downloaded" -ne 1 ]; then
-            echo "::error::Failed to download or verify the DB-IP GeoIP database for the current or previous month."
+
+          D="$RUNNER_TEMP/geoip-check"
+          mkdir -p "$D"
+          OPTS="set ftp:ssl-allow no; set ftp:passive-mode on; set net:max-retries 3; set net:timeout 30; set net:reconnect-interval-base 10"
+          LFTP=(lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST")
+          REMOTE_FILE="$REMOTE_ROOT/$GEOIP_REMOTE_DIR/dbip-city-lite.mmdb"
+
+          "${LFTP[@]}" -e "$OPTS; get $REMOTE_ROOT/$GEOIP_REMOTE_DIR/.geoip-version -o $D/version; bye" > /dev/null 2>&1 || true
+          installed=$(tr -d '[:space:]' < "$D/version" 2>/dev/null || true)
+
+          # Does the file exist on the server, and is it plausibly complete (> 1 MB)?
+          listing=$("${LFTP[@]}" -e "$OPTS; ls $REMOTE_FILE; bye" 2>&1 || true)
+          line=$(printf '%s\n' "$listing" | grep 'dbip-city-lite\.mmdb' | grep -viE 'no such|not found|failed|error' | head -n 1 || true)
+          file_exists=false
+          if [ -n "$line" ]; then
+            file_exists=true
+            remote_size=$(printf '%s\n' "$line" | awk '{print $5}')
+            if [[ "$remote_size" =~ ^[0-9]+$ ]] && [ "$remote_size" -lt 1000000 ]; then
+              echo "Server file is only $remote_size bytes, treating it as incomplete"
+              file_exists=false
+            fi
+          fi
+
+          sync=false
+          if [ -z "$latest" ]; then
+            if [ "${FORCE_GEOIP:-}" = "true" ] || [ "$file_exists" = false ]; then
+              echo "::warning::DB-IP could not be reached and the server has no usable GeoIP file; continuing without one."
+            else
+              echo "DB-IP could not be reached; keeping the file on the server (edition: ${installed:-unknown})."
+            fi
+          elif [ "${FORCE_GEOIP:-}" = "true" ]; then
+            sync=true; echo "GeoIP: forced upload of $latest"
+          elif [ "$file_exists" = false ]; then
+            sync=true; echo "GeoIP: missing on the server, uploading $latest"
+          elif [ "$installed" != "$latest" ]; then
+            sync=true; echo "GeoIP: server has '${installed:-unknown}', latest is $latest, uploading"
+          else
+            echo "GeoIP: server already has $latest, skipping download and upload"
+          fi
+
+          {
+            echo "sync=$sync"
+            echo "month=$latest"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download GeoIP database
+        if: steps.geoip.outputs.sync == 'true'
+        env:
+          GEOIP_MONTH: ${{ steps.geoip.outputs.month }}
+        run: |
+          set -euo pipefail
+          mkdir -p storage/app/geoip
+          curl -fsSL --retry 3 --retry-delay 5 \
+            "https://download.db-ip.com/free/dbip-city-lite-$GEOIP_MONTH.mmdb.gz" \
+            | gunzip > /tmp/dbip-city-lite.mmdb
+          size=$(stat -c%s /tmp/dbip-city-lite.mmdb)
+          if [ "$size" -lt 1000000 ]; then
+            echo "::error::Downloaded GeoIP database is only $size bytes, refusing to use it."
             exit 1
           fi
+          mv /tmp/dbip-city-lite.mmdb storage/app/geoip/dbip-city-lite.mmdb
+          echo "Downloaded DB-IP City Lite $GEOIP_MONTH ($size bytes)"
 
       - name: Prepare storage placeholders
         run: |
@@ -161,6 +231,7 @@ jobs:
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FORCE_APP: ${{ inputs.force_app }}
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -218,6 +289,12 @@ jobs:
           "${LFTP[@]}" -e "$OPTS; get $REMOTE_ROOT/.app-deploy-manifest -o $WORK/remote/app.manifest; bye" > /dev/null 2>&1 || true
 
           strip_hash() { sed -E 's/^[0-9a-f]{64}  \.\///'; }
+
+          # force_app: pretend the server has nothing, so every file is uploaded again
+          if [ "${FORCE_APP:-}" = "true" ]; then
+            echo "force_app is set: re-uploading every app file"
+            rm -f "$WORK/remote/app.manifest"
+          fi
 
           if [ -s "$WORK/remote/app.manifest" ]; then
             LC_ALL=C sort "$WORK/remote/app.manifest" > "$WORK/remote.sorted"
@@ -291,26 +368,22 @@ jobs:
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-          SETUP_KEY: ${{ secrets.SETUP_KEY }}
           FORCE_VENDOR: ${{ inputs.force_vendor }}
           FORCE_GEOIP: ${{ inputs.force_geoip }}
+          GEOIP_SYNC: ${{ steps.geoip.outputs.sync }}
+          GEOIP_MONTH: ${{ steps.geoip.outputs.month }}
         run: |
           set -euo pipefail
           umask 077
 
           test -s public/build/manifest.json
-          test -s storage/app/geoip/dbip-city-lite.mmdb
+          if [ "${GEOIP_SYNC:-false}" = true ]; then test -s storage/app/geoip/dbip-city-lite.mmdb; fi
           sudo apt-get update -qq
           sudo apt-get install -y -qq lftp
 
           WORK="$RUNNER_TEMP/deploy"
           LOG="$WORK/lftp.log"
-          KEY_FILE="$WORK/deploy_key"
           mkdir -p "$WORK/remote"
-          trap 'rm -f "$KEY_FILE"' EXIT
-
-          # printf (not echo) so no trailing newline ends up in the key file
-          printf '%s' "$SETUP_KEY" > "$KEY_FILE"
 
           # stdbuf -oL/-eL: line-buffer lftp output so progress shows up live in the log
           LFTP=(stdbuf -oL -eL lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST")
@@ -318,16 +391,15 @@ jobs:
 
           # ---------- Decide what actually needs uploading ----------
           # vendor/ only changes when composer.json/composer.lock (or PHP version) change,
-          # and the GeoIP db only changes monthly. Compare content fingerprints against
-          # markers stored on the server instead of diffing thousands of files over FTP.
+          # (the GeoIP edition was already compared in the earlier GeoIP check). Compare
+          # fingerprints against markers stored on the server instead of diffing thousands
+          # of files over FTP.
           vendor_hash=$({ echo "php=$PHP_VERSION"; cat composer.json composer.lock; } | sha256sum | cut -d' ' -f1)
-          geoip_hash=$(sha256sum storage/app/geoip/dbip-city-lite.mmdb | cut -d' ' -f1)
           printf '%s' "$vendor_hash" > "$WORK/vendor.hash"
-          printf '%s' "$geoip_hash" > "$WORK/geoip.hash"
+          printf '%s' "${GEOIP_MONTH:-}" > "$WORK/geoip.hash"
 
           "${LFTP[@]}" -e "$LFTP_OPTS; \
             get $REMOTE_ROOT/vendor/.deploy-hash -o $WORK/remote/vendor.hash; \
-            get $REMOTE_ROOT/storage/app/geoip/.deploy-hash -o $WORK/remote/geoip.hash; \
             bye" > /dev/null 2>&1 || true
 
           needs_sync() { # name, local hash, force flag
@@ -335,20 +407,18 @@ jobs:
           }
 
           sync_vendor=false
-          sync_geoip=false
+          sync_geoip="${GEOIP_SYNC:-false}"
           if needs_sync vendor "$vendor_hash" "${FORCE_VENDOR:-}"; then sync_vendor=true; fi
-          if needs_sync geoip "$geoip_hash" "${FORCE_GEOIP:-}"; then sync_geoip=true; fi
           echo "Sync vendor: $sync_vendor | Sync GeoIP: $sync_geoip"
 
           # Bootstrap (no marker on the server yet): the server already holds files from
           # earlier deploys, so compare sizes instead of re-sending everything.
           # Full re-upload only when the marker exists but differs, or when forced.
           vendor_mode="--ignore-time"
-          geoip_mode="--ignore-time"
+          geoip_mode="--transfer-all"   # a single file, and only when the edition changed
           if [ "${FORCE_VENDOR:-}" = "true" ] || { [ "$sync_vendor" = true ] && [ -s "$WORK/remote/vendor.hash" ]; }; then
             vendor_mode="--transfer-all"
           fi
-          if [ "${FORCE_GEOIP:-}" = "true" ]; then geoip_mode="--transfer-all"; fi
 
           build_count=$(find public/build -type f | wc -l)
           vendor_count=$(find vendor -type f | wc -l)
@@ -365,7 +435,8 @@ jobs:
                 echo "put $WORK/vendor.hash -o $REMOTE_ROOT/vendor/.deploy-hash"
               fi
 
-              echo "put $KEY_FILE -o $REMOTE_ROOT/public/scripts/.key"
+              # the old setup.php deploy key must not stay in the web root
+              echo "rm -f $REMOTE_ROOT/public/scripts/.key"
 
               for d in storage/framework/cache/data storage/framework/sessions \
                        storage/framework/views storage/logs bootstrap/cache; do
@@ -373,8 +444,8 @@ jobs:
               done
 
               if [ "$sync_geoip" = true ]; then
-                echo "mirror -R $gmode --no-perms --verbose storage/app/geoip $REMOTE_ROOT/storage/app/geoip"
-                echo "put $WORK/geoip.hash -o $REMOTE_ROOT/storage/app/geoip/.deploy-hash"
+                echo "mirror -R $gmode --no-perms --verbose storage/app/geoip $REMOTE_ROOT/$GEOIP_REMOTE_DIR"
+                echo "put $WORK/geoip.hash -o $REMOTE_ROOT/$GEOIP_REMOTE_DIR/.geoip-version"
               fi
 
               # Assets first, manifest last, so the site never points at missing files
@@ -455,6 +526,19 @@ jobs:
             echo "$warnings"
           fi
 
+          # GeoIP: confirm the file really arrived (warning only, never fails the deploy)
+          if [ "$sync_geoip" = true ]; then
+            local_geoip_size=$(stat -c%s storage/app/geoip/dbip-city-lite.mmdb)
+            remote_listing=$("${LFTP[@]}" -e "$LFTP_OPTS; ls -l $REMOTE_ROOT/$GEOIP_REMOTE_DIR/dbip-city-lite.mmdb; bye" 2>&1 || true)
+            remote_geoip_size=$(printf '%s\n' "$remote_listing" | awk '/dbip-city-lite\.mmdb/ {print $5; exit}')
+            if [ "${remote_geoip_size:-}" = "$local_geoip_size" ]; then
+              echo "[OK]  GeoIP database on server: $REMOTE_ROOT/$GEOIP_REMOTE_DIR/dbip-city-lite.mmdb ($local_geoip_size bytes)"
+            else
+              echo "::warning::GeoIP size on the server (${remote_geoip_size:-unknown}) differs from the local file ($local_geoip_size). The host may limit file size, or the upload did not finish."
+              printf '%s\n' "$remote_listing" | head -n 5
+            fi
+          fi
+
           # ---------- Verify ----------
           test -s "$WORK/remote-manifest.json"
           cmp public/build/manifest.json "$WORK/remote-manifest.json"
@@ -492,27 +576,79 @@ jobs:
           echo "All critical vendor files verified."
 
       # ---------- Post-deploy ----------
-      - name: Run setup script
+      # The host puts an anti-bot JavaScript challenge (aes.js + a __test cookie) in front of
+      # the site. A plain curl gets that HTML page with status 200 and the script never runs,
+      # so the helper below solves the challenge the way a browser does and fails loudly if
+      # it still does not reach the script.
+      - name: Run provisioning
         env:
           SETUP_KEY: ${{ secrets.SETUP_KEY }}
         run: |
           set -euo pipefail
-          echo "Running setup.php..."
-          curl -fsSL --max-time 120 --retry 3 --retry-delay 10 --retry-all-errors \
-            -G --data-urlencode "key=${SETUP_KEY}" \
-            "${SITE_URL}/public/scripts/setup.php"
+
+          cat > "$RUNNER_TEMP/hit.sh" <<'HIT'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          path="$1"; max="${2:-120}"
+          UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
+
+          solve() {
+            local hex
+            mapfile -t hex < <(printf '%s' "$1" | grep -oE 'toNumbers\("[0-9a-f]{32}"\)' | grep -oE '[0-9a-f]{32}')
+            [ "${#hex[@]}" -ge 3 ] || return 1
+            printf "$(printf '%s' "${hex[2]}" | sed 's/../\\x&/g')" \
+              | openssl enc -aes-128-cbc -d -K "${hex[0]}" -iv "${hex[1]}" -nopad \
+              | od -An -tx1 | tr -d ' \n'
+          }
+
+          cookie=""
+          for attempt in 1 2 3 4 5; do
+            extra=()
+            if [ -n "$cookie" ]; then extra=(-G -b "__test=$cookie" --data-urlencode "i=1"); fi
+            raw=$(curl -sS --http1.1 -A "$UA" --max-time "$max" -w $'\n%{http_code}' \
+                    -H "X-Script-Key: $SETUP_KEY" "${extra[@]}" "$SITE_URL$path" 2>&1) || true
+            code="${raw##*$'\n'}"
+            body="${raw%$'\n'*}"
+
+            if printf '%s' "$body" | grep -q 'slowAES'; then
+              if [ -z "$cookie" ] && cookie=$(solve "$body"); then
+                echo "[attempt $attempt] host bot-check solved, retrying with cookie"
+                continue
+              fi
+              echo "[attempt $attempt] host bot-check was not accepted"
+            elif [[ "$code" =~ ^2[0-9][0-9]$ ]]; then
+              printf '%s\n' "$body"
+              exit 0
+            else
+              echo "[attempt $attempt] HTTP status: ${code:-none}"
+              printf '%s\n' "$body" | head -c 1500
+              echo ""
+              case "$code" in
+                403) echo "::error::$path answered 403: the SETUP_KEY secret must equal SCRIPT_SECRET_KEY in the server .env"; exit 1 ;;
+                404) echo "::error::$path answered 404: is public/scripts/provision.php deployed? Use /scripts/..., not /public/scripts/..."; exit 1 ;;
+              esac
+            fi
+            sleep 20
+          done
+          echo "::error::$path did not return a successful response"
+          exit 1
+          HIT
+          chmod +x "$RUNNER_TEMP/hit.sh"
+
+          # provision.php streams its output with HTTP 200, so read its last line (RESULT: ...)
+          echo "Running provision.php..."
+          "$RUNNER_TEMP/hit.sh" /scripts/provision.php 300 | tee "$RUNNER_TEMP/provision.out"
           echo ""
 
-      - name: Run diagnostic check
-        env:
-          SETUP_KEY: ${{ secrets.SETUP_KEY }}
-        run: |
-          set -euo pipefail
-          echo "Running diagnose.php..."
-          curl -fsSL --max-time 60 --retry 3 --retry-delay 10 --retry-all-errors \
-            -G --data-urlencode "key=${SETUP_KEY}" \
-            "${SITE_URL}/public/scripts/diagnose.php"
-          echo ""
+          if grep -q '^RESULT: FAILED' "$RUNNER_TEMP/provision.out"; then
+            echo "::error::provision.php reported failed steps (see the output above)"
+            exit 1
+          elif grep -q '^RESULT: OK (with warnings)' "$RUNNER_TEMP/provision.out"; then
+            echo "::warning::provision.php finished with warnings (see the output above)"
+          elif ! grep -q '^RESULT: OK' "$RUNNER_TEMP/provision.out"; then
+            echo "::error::provision.php did not print a RESULT line, so it probably stopped early"
+            exit 1
+          fi
 
       - name: Remote debug report
         if: ${{ always() && inputs.debug_remote }}
