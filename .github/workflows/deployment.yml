@@ -28,6 +28,8 @@ env:
   FTP_HOST: ftpupload.net
   REMOTE_ROOT: /htdocs
   SITE_URL: https://bleep.zya.me
+  # Folder (relative to REMOTE_ROOT) where the app looks for the GeoIP .mmdb file
+  GEOIP_REMOTE_DIR: storage/app/geoip
 
 concurrency:
   group: deploy
@@ -327,7 +329,7 @@ jobs:
 
           "${LFTP[@]}" -e "$LFTP_OPTS; \
             get $REMOTE_ROOT/vendor/.deploy-hash -o $WORK/remote/vendor.hash; \
-            get $REMOTE_ROOT/storage/app/geoip/.deploy-hash -o $WORK/remote/geoip.hash; \
+            get $REMOTE_ROOT/$GEOIP_REMOTE_DIR/.deploy-hash -o $WORK/remote/geoip.hash; \
             bye" > /dev/null 2>&1 || true
 
           needs_sync() { # name, local hash, force flag
@@ -373,8 +375,8 @@ jobs:
               done
 
               if [ "$sync_geoip" = true ]; then
-                echo "mirror -R $gmode --no-perms --verbose storage/app/geoip $REMOTE_ROOT/storage/app/geoip"
-                echo "put $WORK/geoip.hash -o $REMOTE_ROOT/storage/app/geoip/.deploy-hash"
+                echo "mirror -R $gmode --no-perms --verbose storage/app/geoip $REMOTE_ROOT/$GEOIP_REMOTE_DIR"
+                echo "put $WORK/geoip.hash -o $REMOTE_ROOT/$GEOIP_REMOTE_DIR/.deploy-hash"
               fi
 
               # Assets first, manifest last, so the site never points at missing files
@@ -455,6 +457,19 @@ jobs:
             echo "$warnings"
           fi
 
+          # GeoIP: confirm the file really arrived (warning only, never fails the deploy)
+          if [ "$sync_geoip" = true ]; then
+            local_geoip_size=$(stat -c%s storage/app/geoip/dbip-city-lite.mmdb)
+            remote_listing=$("${LFTP[@]}" -e "$LFTP_OPTS; ls -l $REMOTE_ROOT/$GEOIP_REMOTE_DIR/dbip-city-lite.mmdb; bye" 2>&1 || true)
+            remote_geoip_size=$(printf '%s\n' "$remote_listing" | awk '/dbip-city-lite\.mmdb/ {print $5; exit}')
+            if [ "${remote_geoip_size:-}" = "$local_geoip_size" ]; then
+              echo "[OK]  GeoIP database on server: $REMOTE_ROOT/$GEOIP_REMOTE_DIR/dbip-city-lite.mmdb ($local_geoip_size bytes)"
+            else
+              echo "::warning::GeoIP size on the server (${remote_geoip_size:-unknown}) differs from the local file ($local_geoip_size). The host may limit file size, or the upload did not finish."
+              printf '%s\n' "$remote_listing" | head -n 5
+            fi
+          fi
+
           # ---------- Verify ----------
           test -s "$WORK/remote-manifest.json"
           cmp public/build/manifest.json "$WORK/remote-manifest.json"
@@ -492,28 +507,66 @@ jobs:
           echo "All critical vendor files verified."
 
       # ---------- Post-deploy ----------
-      - name: Run setup script
+      # The host puts an anti-bot JavaScript challenge (aes.js + a __test cookie) in front of
+      # the site. A plain curl gets that HTML page with status 200 and setup.php never runs,
+      # so the helper below solves the challenge the way a browser does and fails loudly if
+      # it still does not reach the script.
+      - name: Run setup and diagnostics
         env:
           SETUP_KEY: ${{ secrets.SETUP_KEY }}
         run: |
           set -euo pipefail
-          echo "Running setup.php..."
-          curl -fsSL --http1.1 -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" \
-            --max-time 120 --retry 4 --retry-delay 20 --retry-all-errors \
-            -G --data-urlencode "key=${SETUP_KEY}" \
-            "${SITE_URL}/public/scripts/setup.php"
-          echo ""
 
-      - name: Run diagnostic check
-        env:
-          SETUP_KEY: ${{ secrets.SETUP_KEY }}
-        run: |
-          set -euo pipefail
+          cat > "$RUNNER_TEMP/hit.sh" <<'HIT'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          path="$1"; max="${2:-120}"
+          UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
+
+          solve() {
+            local hex
+            mapfile -t hex < <(printf '%s' "$1" | grep -oE 'toNumbers\("[0-9a-f]{32}"\)' | grep -oE '[0-9a-f]{32}')
+            [ "${#hex[@]}" -ge 3 ] || return 1
+            printf "$(printf '%s' "${hex[2]}" | sed 's/../\\x&/g')" \
+              | openssl enc -aes-128-cbc -d -K "${hex[0]}" -iv "${hex[1]}" -nopad \
+              | od -An -tx1 | tr -d ' \n'
+          }
+
+          cookie=""
+          for attempt in 1 2 3 4 5; do
+            extra=()
+            if [ -n "$cookie" ]; then extra=(-b "__test=$cookie" --data-urlencode "i=1"); fi
+            raw=$(curl -sS --http1.1 -A "$UA" --max-time "$max" -w $'\n%{http_code}' \
+                    -G --data-urlencode "key=$SETUP_KEY" "${extra[@]}" "$SITE_URL$path" 2>&1) || true
+            code="${raw##*$'\n'}"
+            body="${raw%$'\n'*}"
+
+            if printf '%s' "$body" | grep -q 'slowAES'; then
+              if [ -z "$cookie" ] && cookie=$(solve "$body"); then
+                echo "[attempt $attempt] host bot-check solved, retrying with cookie"
+                continue
+              fi
+              echo "[attempt $attempt] host bot-check was not accepted"
+            elif [[ "$code" =~ ^2[0-9][0-9]$ ]]; then
+              printf '%s\n' "$body"
+              exit 0
+            else
+              echo "[attempt $attempt] HTTP status: ${code:-none}"
+              printf '%s\n' "$body" | head -c 1500
+              echo ""
+            fi
+            sleep 20
+          done
+          echo "::error::$path did not return a successful response"
+          exit 1
+          HIT
+          chmod +x "$RUNNER_TEMP/hit.sh"
+
+          echo "Running setup.php..."
+          "$RUNNER_TEMP/hit.sh" /public/scripts/setup.php 120
+          echo ""
           echo "Running diagnose.php..."
-          curl -fsSL --http1.1 -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" \
-            --max-time 60 --retry 4 --retry-delay 20 --retry-all-errors \
-            -G --data-urlencode "key=${SETUP_KEY}" \
-            "${SITE_URL}/public/scripts/diagnose.php"
+          "$RUNNER_TEMP/hit.sh" /public/scripts/diagnose.php 60
           echo ""
 
       - name: Remote debug report
