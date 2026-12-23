@@ -331,6 +331,9 @@ jobs:
               done < "$WORK/dirs.txt"
               while IFS= read -r f; do echo "put \"$STAGE/$f\" -o \"$REMOTE_ROOT/$f\""; done < "$WORK/changed.txt"
               while IFS= read -r f; do echo "rm -f \"$REMOTE_ROOT/$f\""; done < "$WORK/deleted.txt"
+              # Second pass: the host sometimes stores a file as 0 bytes or drops it without an error.
+              # Comparing sizes finds those and sends them again (nothing is deleted here).
+              echo "mirror -R --ignore-time --no-perms --verbose \"$STAGE\" \"$REMOTE_ROOT\""
               echo "put \"$WORK/local.manifest\" -o \"$REMOTE_ROOT/.app-deploy-manifest\""
               echo "bye"
             } > "$WORK/app.lftp"
@@ -460,6 +463,8 @@ jobs:
 
               # Assets first, manifest last, so the site never points at missing files
               echo "mirror -R --transfer-all --delete --no-perms --parallel=2 --verbose --exclude-glob manifest.json public/build $REMOTE_ROOT/public/build"
+              # Second pass: re-send any build file that is missing or has the wrong size
+              echo "mirror -R --ignore-time --no-perms --verbose --exclude-glob manifest.json public/build $REMOTE_ROOT/public/build"
               echo "put public/build/manifest.json -o $REMOTE_ROOT/public/build/manifest.json"
               echo "get $REMOTE_ROOT/public/build/manifest.json -o $WORK/remote-manifest.json"
               echo "rm -r -f $REMOTE_ROOT/.git"
