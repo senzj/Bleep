@@ -444,6 +444,7 @@ jobs:
 
               # the old setup.php deploy key must not stay in the web root
               echo "rm -f $REMOTE_ROOT/public/scripts/.key"
+              echo "rm -f $REMOTE_ROOT/public/scripts/setup.php $REMOTE_ROOT/public/scripts/diagnose.php"
               echo "mkdir -p -f $REMOTE_ROOT/storage/app"
               echo "put $SETUP_KEY_FILE -o $REMOTE_ROOT/storage/app/.setup-key"
 
