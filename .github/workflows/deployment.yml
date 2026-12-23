@@ -368,6 +368,7 @@ jobs:
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          SETUP_KEY: ${{ secrets.SETUP_KEY }}
           FORCE_VENDOR: ${{ inputs.force_vendor }}
           FORCE_GEOIP: ${{ inputs.force_geoip }}
           GEOIP_SYNC: ${{ steps.geoip.outputs.sync }}
@@ -384,6 +385,12 @@ jobs:
           WORK="$RUNNER_TEMP/deploy"
           LOG="$WORK/lftp.log"
           mkdir -p "$WORK/remote"
+
+          # Fallback key for provision.php: plain PHP reads it, so it works even when Laravel does not.
+          # printf (not echo) so no trailing newline ends up in the file.
+          SETUP_KEY_FILE="$WORK/setup_key"
+          trap 'rm -f "$SETUP_KEY_FILE"' EXIT
+          printf '%s' "$SETUP_KEY" > "$SETUP_KEY_FILE"
 
           # stdbuf -oL/-eL: line-buffer lftp output so progress shows up live in the log
           LFTP=(stdbuf -oL -eL lftp -u "$FTP_USERNAME,$FTP_PASSWORD" "$FTP_HOST")
@@ -437,6 +444,8 @@ jobs:
 
               # the old setup.php deploy key must not stay in the web root
               echo "rm -f $REMOTE_ROOT/public/scripts/.key"
+              echo "mkdir -p -f $REMOTE_ROOT/storage/app"
+              echo "put $SETUP_KEY_FILE -o $REMOTE_ROOT/storage/app/.setup-key"
 
               for d in storage/framework/cache/data storage/framework/sessions \
                        storage/framework/views storage/logs bootstrap/cache; do
@@ -624,7 +633,7 @@ jobs:
               printf '%s\n' "$body" | head -c 1500
               echo ""
               case "$code" in
-                403) echo "::error::$path answered 403: the SETUP_KEY secret must equal SCRIPT_SECRET_KEY in the server .env"; exit 1 ;;
+                403) echo "::error::$path answered 403: the key was rejected. It must match storage/app/.setup-key on the server (written from the SETUP_KEY secret by this deploy) or SCRIPT_SECRET_KEY in the server .env"; exit 1 ;;
                 404) echo "::error::$path answered 404: is public/scripts/provision.php deployed? Use /scripts/..., not /public/scripts/..."; exit 1 ;;
               esac
             fi
