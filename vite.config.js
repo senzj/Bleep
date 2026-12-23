@@ -51,6 +51,7 @@ export default defineConfig({
                 'resources/js/bleep/posts/like.js',
                 'resources/js/bleep/posts/nsfw.js',
                 'resources/js/bleep/posts/post.js',
+                'resources/js/bleep/posts/visibility.js',
                 'resources/js/bleep/posts/repost.js',
                 'resources/js/bleep/posts/send_notif.js',
                 'resources/js/bleep/posts/share.js',

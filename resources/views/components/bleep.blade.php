@@ -17,6 +17,7 @@
 
     $isAnonymous = (bool) $bleep->is_anonymous;
     $isNsfw = (bool) $bleep->is_nsfw;
+    $visibility = $bleep->resolvedVisibility();
 
     // NSFW content is available to everyone, including visitors. The card
     // still renders its normal cover so the choice to reveal stays explicit.
@@ -286,7 +287,7 @@
                         </div>
 
                         {{-- Deferred NSFW Content --}}
-                        <div class="nsfw-content hidden mt-3" data-bleep-id="{{ $bleep->id }}" data-bleep-message="{{ e($bleep->message) }}">
+                        <div class="nsfw-content hidden mt-3" data-bleep-id="{{ $bleep->id }}" data-bleep-message="{{ $bleep->message }}">
                             <p class="nsfw-message whitespace-pre-line wrap-break-word text-base leading-relaxed text-base-content mb-3"></p>
                             @if($hasMedia && $isNsfw)
                                 @include('components.bleepsmedia', ['mediaItems' => $mediaItems, 'isNsfw' => true, 'bleep' => $bleep])
@@ -350,6 +351,18 @@
                             </span>
                         </span>
                     @endforeach
+
+                    {{-- Post visibility badge (restricted posts only) --}}
+                    <span data-bleep-visibility-slot="{{ $bleep->id }}" class="inline-flex items-center shrink-0">
+                        @if ($visibility !== \App\Enums\BleepVisibility::Everyone)
+                            <span class="badge badge-ghost badge-xs gap-1 text-base-content/60"
+                                  data-bleep-visibility-badge
+                                  title="Who can see this bleep: {{ $visibility->label() }}">
+                                <i data-lucide="{{ $visibility->icon() }}" class="w-3 h-3" aria-hidden="true"></i>
+                                {{ $visibility->label() }}
+                            </span>
+                        @endif
+                    </span>
                 </div>
 
                 <div class="flex items-center gap-1">

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\BleepVisibility;
 use App\Models\Bleep;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -89,6 +90,7 @@ class BleepFactory extends Factory
             'message' => fake()->randomElement($messages),
             'views' => fake()->numberBetween(0, 10000),
             'is_anonymous' => fake()->boolean(20), // 20% chance of being anonymous
+            'visibility' => BleepVisibility::Everyone->value,
             'deleted_by_author' => false,
             'created_at' => fake()->dateTimeBetween('-30 days', 'now'),
         ];
@@ -131,6 +133,26 @@ class BleepFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'is_nsfw' => true,
+        ]);
+    }
+
+    /**
+     * Indicate that only accepted followers can see the bleep.
+     */
+    public function followersOnly(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'visibility' => BleepVisibility::Followers->value,
+        ]);
+    }
+
+    /**
+     * Indicate that only the author can see the bleep.
+     */
+    public function onlyMe(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'visibility' => BleepVisibility::OnlyMe->value,
         ]);
     }
 }

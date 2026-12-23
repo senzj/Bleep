@@ -8,6 +8,7 @@
  *  - Updates the bleep card in-place without page reload
  */
 import { readMediaDurations } from '../../../media/duration';
+import { renderVisibilityIcon } from '../../posts/visibility';
 
 // ── Icon/toggle state helper ──────────────────────────────────────────────────
 function setIconState(btn, checked,
@@ -36,6 +37,26 @@ function isAudioFile(file) {
         || ['mp3','wav','ogg','m4a','aac','flac','mpeg'].includes(
                file.name.split('.').pop()?.toLowerCase()
            );
+}
+
+function updateEditVisibilityUI() {
+    const select = document.getElementById('edit-visibility');
+    const icon = document.getElementById('edit-visibility-icon');
+    renderVisibilityIcon(icon, select?.value || 'everyone');
+}
+
+function applyEditVisibilitySelection(value) {
+    const select = document.getElementById('edit-visibility');
+    if (!select || !value) return;
+
+    select.value = value;
+    if (select.value !== value) {
+        // The current profile no longer offers this option (for example a
+        // legacy Everyone post on a now-private profile): fall back to Followers.
+        select.value = 'followers';
+    }
+
+    updateEditVisibilityUI();
 }
 
 function closeModal() {
@@ -353,6 +374,26 @@ function updateBleepCard(b) {
         }
     }
 
+    // Visibility badge
+    document.querySelectorAll(`[data-bleep-visibility-slot="${b.id}"]`).forEach(slot => {
+        slot.innerHTML = '';
+        if (b.visibility && b.visibility !== 'everyone') {
+            const badge = document.createElement('span');
+            badge.className = 'badge badge-ghost badge-xs gap-1 text-base-content/60';
+            badge.setAttribute('data-bleep-visibility-badge', '');
+            badge.title = `Who can see this bleep: ${b.visibility_label || b.visibility}`;
+
+            const icon = document.createElement('i');
+            icon.setAttribute('data-lucide', b.visibility_icon || 'users');
+            icon.className = 'w-3 h-3';
+            icon.setAttribute('aria-hidden', 'true');
+
+            badge.appendChild(icon);
+            badge.appendChild(document.createTextNode(b.visibility_label || b.visibility));
+            slot.appendChild(badge);
+        }
+    });
+
     // ── Display name / username ───────────────────────────────────────────────
     const nameEl = document.querySelector(`.bleep-display-name[data-bleep-id="${b.id}"]`);
     if (nameEl) nameEl.textContent = b.display_name;
@@ -412,9 +453,10 @@ function updateBleepCard(b) {
 
     // ── Sync edit-btn data attributes ─────────────────────────────────────────
     document.querySelectorAll(`.edit-bleep-btn[data-bleep-id="${b.id}"]`).forEach(btn => {
-        btn.dataset.bleepMessage   = b.message ?? '';
-        btn.dataset.bleepAnonymous = b.is_anonymous ? '1' : '0';
-        btn.dataset.bleepNsfw      = b.is_nsfw      ? '1' : '0';
+        btn.dataset.bleepMessage    = b.message ?? '';
+        btn.dataset.bleepAnonymous  = b.is_anonymous ? '1' : '0';
+        btn.dataset.bleepNsfw       = b.is_nsfw      ? '1' : '0';
+        btn.dataset.bleepVisibility = b.visibility ?? 'everyone';
     });
 
     // Render pending icons only after the final DOM (including the anon ↔
@@ -622,6 +664,7 @@ document.addEventListener('click', (e) => {
     const message    = btn.dataset.bleepMessage ?? '';
     const isAnon     = btn.dataset.bleepAnonymous === '1';
     const isNsfw     = btn.dataset.bleepNsfw === '1';
+    const visibility = btn.dataset.bleepVisibility || 'everyone';
 
     const modal = document.getElementById('edit-bleep-modal');
     const form  = document.getElementById('edit-bleep-form');
@@ -648,6 +691,7 @@ document.addEventListener('click', (e) => {
     if (anonCb) anonCb.checked = isAnon;
     if (nsfwCb) nsfwCb.checked = isNsfw;
 
+    applyEditVisibilitySelection(visibility);
     updateEditIconState();
 
     // Clear new media grid
@@ -675,6 +719,7 @@ document.addEventListener('click', (e) => {
                     filename: m.filename || 'Media',
                 }));
                 renderCurrentMedia(media);
+                if (data.visibility) applyEditVisibilitySelection(data.visibility);
             })
             .catch(() => {
                 // Fallback: hide the section so user can still add new media
@@ -777,6 +822,7 @@ document.addEventListener('submit', async (e) => {
     formData.append('message', document.getElementById('edit-bleep-message')?.value ?? '');
     formData.append('is_anonymous', document.getElementById('edit-is-anonymous')?.checked ? '1' : '0');
     formData.append('is_nsfw', document.getElementById('edit-is-nsfw')?.checked ? '1' : '0');
+    formData.append('visibility', document.getElementById('edit-visibility')?.value || 'everyone');
 
     // Attach new files
     newSelectedFiles.forEach(file => formData.append('media[]', file));
@@ -867,3 +913,7 @@ function updateEditIconState() {
         nsfwCb.addEventListener('change', () => setIconState(nsfwIcon, nsfwCb.checked, ['bg-secondary','text-white','shadow'], ['bg-transparent']));
     }
 }
+
+document.addEventListener('change', (e) => {
+    if (e.target.id === 'edit-visibility') updateEditVisibilityUI();
+});

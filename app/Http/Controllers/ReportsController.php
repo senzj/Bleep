@@ -165,6 +165,12 @@ class ReportsController extends Controller
             ? Bleep::findOrFail($validated['bleep_id'])
             : Comments::findOrFail($validated['comment_id']);
 
+        $visibleTarget = $target instanceof Bleep
+            ? $target->isVisibleTo($reporter)
+            : $target->bleep?->isVisibleTo($reporter);
+
+        abort_unless($visibleTarget, 404);
+
         if ($target->user_id === $reporter->id) {
             return response()->json(['message' => 'You cannot report your own content.'], 422);
         }

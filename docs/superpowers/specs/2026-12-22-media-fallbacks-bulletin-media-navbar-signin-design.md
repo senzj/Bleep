@@ -227,3 +227,18 @@ Pest feature tests (static/source assertions follow existing `MediaViewerMarkupT
 - Injecting overlay DOM into Vue/Blade parents is framework-agnostic but must stay idempotent and propagation-safe; tests/visual checks cover Bulletin click-to-open and NSFW/video click targets.
 - For hidden audio players, the overlay covers the custom player shell rather than the hidden `<audio>` itself; Retry updates the underlying audio source and relies on existing player listeners to resume. If a particular player does not recover in practice, the fallback still displays correctly and the plan should verify each audio surface.
 - Audio/video timeouts still exist (45s); slow mobile networks will show the error+Retry state if a load exceeds the timeout, and a subsequent Retry can succeed.
+
+## Addendum: HTML entity double-escaping fix
+
+### Root cause
+Blade `{{ }}` already HTML-escapes with `ENT_QUOTES` (producing `&#039;` for apostrophes). Four attributes wrapped values in `e()` again, so the raw HTML contained `&amp;#039;`. The browser decoded the attribute once to the literal text `&#039;`, and JavaScript then displayed that attribute value with `textContent`/input values, showing `&#039;` to the user instead of `'`.
+
+Affected attributes:
+- `resources/views/components/bleep.blade.php`: deferred NSFW `data-bleep-message` (read by `nsfw.js` and written to `.nsfw-message` via `textContent`).
+- `resources/views/admin/users.blade.php`: edit-user `data-username`, `data-email`, `data-ban-reason` (read by `admin/users.js` into modal inputs).
+
+### Fix
+Use single Blade escaping (`{{ $value }}`) for these attributes; do not wrap them in `e()`. Keep the values as plain text attributes so the browser decodes them exactly once before JS reads them. No raw HTML output is introduced.
+
+### Tests
+`tests/Feature/HtmlEntityRenderingTest.php` verifies an NSFW bleep containing `I DON'T KNOW WHAT TO DO! I DON'T` renders `data-bleep-message` with single-escaped `&#039;` (not `&amp;#039;`), and an admin user with apostrophes in username/email/ban reason renders the edit-user data attributes the same way.

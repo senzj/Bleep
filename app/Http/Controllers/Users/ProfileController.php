@@ -60,6 +60,7 @@ class ProfileController extends Controller
         if ($canViewContent) {
             $bleeps = $user->bleeps()
                 ->withCardStats($authUser)
+                ->visibleTo($authUser)
                 ->where('is_anonymous', false)
                 ->latest()
                 ->paginate(20);
@@ -67,6 +68,7 @@ class ProfileController extends Controller
             Repost::attachVisibleTo($bleeps->getCollection(), $authUser?->id);
 
             $reposts = Repost::where('user_id', $user->id)
+                ->whereHas('bleep', fn ($query) => $query->visibleTo($authUser))
                 ->with(['bleep' => fn ($query) => $query->withCardStats($authUser)])
                 ->latest()
                 ->paginate(20);
@@ -117,6 +119,7 @@ class ProfileController extends Controller
 
         $bleeps = $user->bleeps()
             ->withCardStats($authUser)
+            ->visibleTo($authUser)
             ->where('is_anonymous', false)
             ->latest()
             ->paginate(20);
@@ -143,6 +146,7 @@ class ProfileController extends Controller
         abort_if($hasBlockingRelationship || ($isPrivate && ! $isFollowing && ! $isOwnProfile), 403);
 
         $reposts = Repost::where('user_id', $user->id)
+            ->whereHas('bleep', fn ($query) => $query->visibleTo($authUser))
             ->with(['bleep' => fn ($query) => $query->withCardStats($authUser)])
             ->latest()
             ->paginate(20);

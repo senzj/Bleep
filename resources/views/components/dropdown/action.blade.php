@@ -35,7 +35,8 @@
                         data-bleep-id="{{ $bleep->id }}"
                         data-bleep-message="{{ $bleep->message }}"
                         data-bleep-anonymous="{{ $bleep->is_anonymous ? '1' : '0' }}"
-                        data-bleep-nsfw="{{ $bleep->is_nsfw ? '1' : '0' }}">
+                        data-bleep-nsfw="{{ $bleep->is_nsfw ? '1' : '0' }}"
+                        data-bleep-visibility="{{ $bleep->resolvedVisibility()->value }}">
                         <i data-lucide="pencil" class="w-4 h-4"></i>
                         <span>Edit</span>
                     </button>

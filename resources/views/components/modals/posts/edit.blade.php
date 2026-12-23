@@ -4,6 +4,16 @@
     @endpush
 @endonce
 
+@php
+    $editAuthorIsPrivate = (bool) (Auth::user()?->getPreferences()?->private_profile ?? false);
+    $editVisibilityOptions = $editAuthorIsPrivate
+        ? [\App\Enums\BleepVisibility::Followers, \App\Enums\BleepVisibility::OnlyMe]
+        : \App\Enums\BleepVisibility::cases();
+    $editVisibilityDefault = $editAuthorIsPrivate
+        ? \App\Enums\BleepVisibility::Followers
+        : \App\Enums\BleepVisibility::Everyone;
+@endphp
+
 <div id="edit-bleep-modal" class="hidden fixed inset-0 z-50 items-center justify-center">
     <div id="edit-bleep-modal-overlay" class="absolute inset-0 bg-black/50 backdrop-blur-sm"></div>
 
@@ -80,7 +90,29 @@
 
                 {{-- ── Toggles + actions ─────────────────────────────────────── --}}
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-base-200">
-                    <div class="flex items-center gap-4">
+                    <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+                        {{-- Visibility --}}
+                        <div class="flex items-center gap-1 min-w-0">
+                            <span id="edit-visibility-icon"
+                                  data-visibility-icon="{{ $editVisibilityDefault->icon() }}"
+                                  class="hidden sm:flex p-2 rounded-full bg-base-400 transition-colors duration-150"
+                                  title="Who can see this bleep" aria-hidden="true">
+                                <i data-lucide="{{ $editVisibilityDefault->icon() }}" class="w-5 h-5"></i>
+                            </span>
+                            <label for="edit-visibility" class="sr-only">Who can see this bleep</label>
+                            <select id="edit-visibility"
+                                    name="visibility"
+                                    class="select select-bordered select-sm rounded-full text-xs h-9 min-h-9 px-3 bg-base-200/60 border-base-300"
+                                    title="Who can see this bleep"
+                                    aria-label="Who can see this bleep">
+                                @foreach ($editVisibilityOptions as $option)
+                                    <option value="{{ $option->value }}" @selected($option === $editVisibilityDefault)>
+                                        {{ $option->label() }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
                         {{-- Anonymous --}}
                         @if (config('app.anonymity', true))
                             <div class="flex items-center gap-2">

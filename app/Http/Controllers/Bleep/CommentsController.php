@@ -147,6 +147,9 @@ class CommentsController extends Controller
      */
     public function update(Request $request, Comments $comment)
     {
+        $comment->loadMissing('bleep.user.preferences');
+
+        abort_unless($comment->bleep?->isVisibleTo(Auth::user()), 404);
 
         $this->authorize('update', $comment);
 
@@ -250,6 +253,10 @@ class CommentsController extends Controller
      */
     public function destroy(Comments $comment)
     {
+        $comment->loadMissing('bleep.user.preferences');
+
+        abort_unless($comment->bleep?->isVisibleTo(Auth::user()), 404);
+
         $this->authorize('delete', $comment);
 
         $bleepId = $comment->bleep_id;

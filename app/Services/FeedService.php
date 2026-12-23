@@ -33,9 +33,7 @@ class FeedService
             $scopeIds = $friendIds;
         }
 
-        // Pass followedIds so buildBaseQuery can whitelist them from the
-        // private-profile filter (only applied on the "for you" tab).
-        $baseQuery = $this->buildBaseQuery($preferences, $user, $followedIds, $tab);
+        $baseQuery = $this->buildBaseQuery($preferences, $user);
 
         $this->applyScope($baseQuery, $scopeIds, $preferences);
 
@@ -67,18 +65,12 @@ class FeedService
     /**
      * Build the base Eloquent query shared by all tabs.
      *
-     * Private-profile filtering is applied here at the DB level for the
-     * "for you" tab only — following/friends tabs already scope to people
-     * the user chose to follow, so the filter is not needed there.
-     *
-     * Rule: on "for you", hide bleeps from users whose preferences have
-     * private_profile = true, UNLESS:
-     *   (a) they are the authenticated user themselves, OR
-     *   (b) the authenticated user already follows them.
+     * Visibility and private-profile rules are applied at the DB level via
+     * the visibleTo scope so restricted posts do not consume feed slots.
      */
-    protected function buildBaseQuery(?object $preferences, ?User $user, array $followedIds, string $tab)
+    protected function buildBaseQuery(?object $preferences, ?User $user)
     {
-        $query = Bleep::query()->withCardStats($user);
+        $query = Bleep::query()->withCardStats($user)->visibleTo($user);
 
         if ($user) {
             $blockedUserIds = $this->getBlockedRelationshipUserIds($user);
@@ -93,42 +85,6 @@ class FeedService
 
         if ($preferences && $preferences->show_anonymous_bleeps === false) {
             $query->where('is_anonymous', false);
-        }
-
-        // ── Private profile filter (for-you tab only) ─────────────────────────
-        // On following/friends tabs the scope already limits to followed/mutual
-        // users, so private accounts are implicitly handled there.
-        if ($tab === 'for-you') {
-            $query->where(function ($q) use ($user, $followedIds) {
-                // Always show the authenticated user's own bleeps
-                if ($user) {
-                    $q->where('user_id', $user->id);
-                }
-
-                // Show bleeps from users with public profiles
-                $q->orWhereDoesntHave('user.preferences', function ($pref) {
-                    $pref->where('private_profile', true);
-                });
-
-                // Show bleeps from private-profile users the auth user follows
-                if ($user && ! empty($followedIds)) {
-                    // followedIds already includes $user->id, so slice it out
-                    // to avoid redundancy (not harmful but cleaner)
-                    $othersFollowed = array_filter(
-                        $followedIds,
-                        fn ($id) => $id !== $user->id
-                    );
-
-                    if (! empty($othersFollowed)) {
-                        $q->orWhere(function ($inner) use ($othersFollowed) {
-                            $inner->whereIn('user_id', $othersFollowed)
-                                ->whereHas('user.preferences', function ($pref) {
-                                    $pref->where('private_profile', true);
-                                });
-                        });
-                    }
-                }
-            });
         }
 
         return $query;

@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\BleepVisibility;
 use App\Models\Bleep;
 use App\Models\BleepMedia;
 use App\Models\BleepViews;
 use App\Models\Logs;
 use App\Models\MediaUpload;
+use App\Models\User;
 use App\Services\FeedService;
 use App\Services\MediaUploadService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -17,6 +19,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class BleepController extends Controller
@@ -84,6 +87,7 @@ class BleepController extends Controller
             'message' => 'max:'.Bleep::MAX_MESSAGE_LENGTH.'|required_without_all:media,upload_ids',
             'is_anonymous' => 'nullable|boolean',
             'is_nsfw' => 'nullable|boolean',
+            'visibility' => ['nullable', Rule::enum(BleepVisibility::class)],
             'media' => 'nullable|array|max:9|required_without_all:message,upload_ids',
             'media.*' => 'file|max:'.$maxFileKb.'|'.config('media.mimes_rule'),
             'upload_ids' => 'nullable|array|max:9',
@@ -115,6 +119,7 @@ class BleepController extends Controller
             'message' => $request->input('message'),
             'is_anonymous' => $request->boolean('is_anonymous'),
             'is_nsfw' => $request->boolean('is_nsfw'),
+            'visibility' => $this->resolveVisibility($validated, $user),
         ]);
 
         foreach ($files as $index => $file) {
@@ -176,9 +181,15 @@ class BleepController extends Controller
             'filename' => $m->original_name ?? basename($m->path),
         ])->values()->all();
 
+        $visibility = $bleep->resolvedVisibility();
+
         return response()->json([
             'id' => $bleep->id,
             'is_anonymous' => (bool) $bleep->is_anonymous,
+            'visibility' => $visibility->value,
+            'visibility_label' => $visibility->label(),
+            'visibility_icon' => $visibility->icon(),
+            'author_is_private' => (bool) ($bleep->user?->preferences?->private_profile ?? false),
             'user' => $bleep->is_anonymous ? null : [
                 'id' => $bleep->user?->id,
                 'username' => $bleep->user?->username,
@@ -207,6 +218,7 @@ class BleepController extends Controller
             'message' => 'nullable|string|max:'.Bleep::MAX_MESSAGE_LENGTH,
             'is_anonymous' => 'nullable|boolean',
             'is_nsfw' => 'nullable|boolean',
+            'visibility' => ['nullable', Rule::enum(BleepVisibility::class)],
             'media' => 'nullable|array|max:9',
             'media.*' => 'file|max:'.$maxFileKb.'|'.config('media.mimes_rule'),
             'upload_ids' => 'nullable|array|max:9',
@@ -225,6 +237,8 @@ class BleepController extends Controller
             'media.*.file' => 'One of the files could not be uploaded. Please try again.',
             'media.*.max' => "Each file must be at most {$maxFileLabel}.",
         ]);
+
+        $visibility = $this->resolveVisibility($validated, $bleep->user ?? Auth::user(), $bleep);
 
         $uploads = $this->resolveCompletedUploads($validated['upload_ids'] ?? []);
         $files = $request->file('media', []);
@@ -290,6 +304,7 @@ class BleepController extends Controller
             'message' => $validated['message'] ?? $bleep->message,
             'is_anonymous' => $request->boolean('is_anonymous'),
             'is_nsfw' => $request->boolean('is_nsfw'),
+            'visibility' => $visibility,
         ]);
 
         $bleep->load(['user', 'media']);
@@ -303,6 +318,9 @@ class BleepController extends Controller
                         'message' => $bleep->message,
                         'is_anonymous' => (bool) $bleep->is_anonymous,
                         'is_nsfw' => (bool) $bleep->is_nsfw,
+                        'visibility' => $visibility->value,
+                        'visibility_label' => $visibility->label(),
+                        'visibility_icon' => $visibility->icon(),
                         'updated_at_iso' => optional($bleep->updated_at)->toIso8601String(),
                         'badges_html' => $this->badgesHtml($bleep),
                         'media' => $bleep->media->map(fn ($m) => [
@@ -398,6 +416,39 @@ class BleepController extends Controller
     }
 
     // Private helpers
+
+    /**
+     * Resolve the visibility requested for a create/update request.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function resolveVisibility(array $validated, User $author, ?Bleep $bleep = null): BleepVisibility
+    {
+        $authorIsPrivate = (bool) ($author->getPreferences()?->private_profile ?? false);
+        $hasInput = array_key_exists('visibility', $validated)
+            && $validated['visibility'] !== null
+            && $validated['visibility'] !== '';
+
+        if ($hasInput) {
+            $visibility = BleepVisibility::from($validated['visibility']);
+        } elseif ($bleep !== null) {
+            $visibility = $bleep->resolvedVisibility();
+        } else {
+            $visibility = $authorIsPrivate ? BleepVisibility::Followers : BleepVisibility::Everyone;
+        }
+
+        if ($authorIsPrivate && $visibility === BleepVisibility::Everyone) {
+            if ($hasInput) {
+                throw ValidationException::withMessages([
+                    'visibility' => ['Private profiles can only share bleeps with followers or themselves.'],
+                ]);
+            }
+
+            $visibility = BleepVisibility::Followers;
+        }
+
+        return $visibility;
+    }
 
     /**
      * Resolve completed chunk uploads that belong to the current user.

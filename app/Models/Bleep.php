@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\BleepVisibility;
 use App\Traits\HasAnonymousName;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -26,6 +27,7 @@ class Bleep extends Model
         'message',
         'is_anonymous',
         'is_nsfw',
+        'visibility',
         'views',
         'deleted_by_author',
         'media_path',
@@ -34,6 +36,7 @@ class Bleep extends Model
     protected $casts = [
         'is_anonymous' => 'boolean',
         'is_nsfw' => 'boolean',
+        'visibility' => BleepVisibility::class,
         'deleted_by_author' => 'boolean',
         'views' => 'integer',
     ];
@@ -198,6 +201,19 @@ class Bleep extends Model
     }
 
     /**
+     * Resolve the stored visibility value to an enum, defaulting to Everyone.
+     */
+    public function resolvedVisibility(): BleepVisibility
+    {
+        if ($this->visibility instanceof BleepVisibility) {
+            return $this->visibility;
+        }
+
+        return BleepVisibility::tryFrom((string) ($this->visibility ?? ''))
+            ?? BleepVisibility::Everyone;
+    }
+
+    /**
      * Determine whether a viewer may see this bleep.
      *
      * Guests may see public, non-deleted bleeps. Private-profile posts require
@@ -225,9 +241,95 @@ class Bleep extends Model
             return true;
         }
 
+        $visibility = $this->resolvedVisibility();
+
+        if ($visibility === BleepVisibility::OnlyMe) {
+            return false;
+        }
+
+        $viewerFollowsAuthor = $viewer !== null && $viewer->isFollowing($author);
+
+        if ($visibility === BleepVisibility::Followers && ! $viewerFollowsAuthor) {
+            return false;
+        }
+
         $isPrivate = (bool) ($author->preferences?->private_profile ?? false);
 
-        return ! $isPrivate || ($viewer !== null && $viewer->isFollowing($author));
+        return ! $isPrivate || $viewerFollowsAuthor;
+    }
+
+    /**
+     * Restrict a query to bleeps the given viewer may see.
+     *
+     * Mirrors isVisibleTo() so feeds, profiles, and reposts filter before
+     * pagination instead of hiding rows after loading.
+     */
+    public function scopeVisibleTo(Builder $query, ?User $viewer = null): Builder
+    {
+        $table = $this->getTable();
+
+        if (! $viewer) {
+            return $query->where(function (Builder $q) use ($table) {
+                $q->whereNull($table.'.user_id')
+                    ->orWhere(function (Builder $public) use ($table) {
+                        $public->where($table.'.visibility', BleepVisibility::Everyone->value)
+                            ->whereDoesntHave('user.preferences', function (Builder $pref) {
+                                $pref->where('private_profile', true);
+                            });
+                    });
+            });
+        }
+
+        $followsAuthor = function ($sub) use ($table, $viewer) {
+            $sub->selectRaw('1')
+                ->from('followings')
+                ->whereColumn('followings.followed_id', $table.'.user_id')
+                ->where('followings.follower_id', $viewer->id);
+        };
+
+        $query->where(function (Builder $q) use ($table, $viewer, $followsAuthor) {
+            $q->whereNull($table.'.user_id')
+                ->orWhere($table.'.user_id', $viewer->id)
+                ->orWhere(function (Builder $other) use ($table, $followsAuthor) {
+                    $other->whereNotNull($table.'.user_id')
+                        ->where(function (Builder $visibility) use ($table, $followsAuthor) {
+                            $visibility->where(function (Builder $followers) use ($table, $followsAuthor) {
+                                $followers->where($table.'.visibility', BleepVisibility::Followers->value)
+                                    ->whereExists($followsAuthor);
+                            })->orWhere(function (Builder $everyone) use ($table, $followsAuthor) {
+                                $everyone->where($table.'.visibility', BleepVisibility::Everyone->value)
+                                    ->where(function (Builder $access) use ($followsAuthor) {
+                                        $access->whereDoesntHave('user.preferences', function (Builder $pref) {
+                                            $pref->where('private_profile', true);
+                                        })->orWhereExists($followsAuthor);
+                                    });
+                            });
+                        });
+                });
+        });
+
+        $blockedIds = BlockedUsers::query()
+            ->where(function (Builder $blocked) use ($viewer) {
+                $blocked->where('blocker_id', $viewer->id)
+                    ->orWhere('blocked_id', $viewer->id);
+            })
+            ->get(['blocker_id', 'blocked_id'])
+            ->map(fn (BlockedUsers $block) => (int) $block->blocker_id === (int) $viewer->id
+                ? $block->blocked_id
+                : $block->blocker_id)
+            ->reject(fn ($id) => (int) $id === (int) $viewer->id)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($blockedIds !== []) {
+            $query->where(function (Builder $q) use ($table, $blockedIds) {
+                $q->whereNull($table.'.user_id')
+                    ->orWhereNotIn($table.'.user_id', $blockedIds);
+            });
+        }
+
+        return $query;
     }
 
     // Cleanup media files when bleep is deleted (soft delete)

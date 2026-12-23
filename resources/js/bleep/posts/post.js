@@ -1,6 +1,7 @@
 // Toggle UI helpers (defined once, used below)
 import { readMediaDurations } from '../../media/duration';
 import { attachDropZone, assignFilesToInput } from '../../media/drag-drop';
+import { renderVisibilityIcon } from './visibility';
 
 /**
  * Apply on/off classes + aria state to an icon button.
@@ -147,6 +148,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const anonCheckbox = document.getElementById('post-anonymous-toggle');
     const nsfwIconBtn  = document.getElementById('post-nsfw-icon');
     const nsfwCheckbox = document.getElementById('post-nsfw-toggle');
+    const visibilitySelect = document.getElementById('post-visibility');
+    const visibilityIcon   = document.getElementById('post-visibility-icon');
+
+    const updateVisibilityIcon = () => {
+        renderVisibilityIcon(visibilityIcon, visibilitySelect?.value || 'everyone');
+    };
+
+    visibilitySelect?.addEventListener('change', updateVisibilityIcon);
+    updateVisibilityIcon();
 
     if (anonIconBtn && anonCheckbox) {
         setIconState(anonIconBtn, anonCheckbox.checked, ['bg-primary', 'text-white', 'shadow'], ['bg-transparent']);
@@ -649,6 +659,10 @@ document.addEventListener('DOMContentLoaded', () => {
         updateMediaCount(0, false);
         if (anonCheckbox) anonCheckbox.checked = false;
         if (nsfwCheckbox) nsfwCheckbox.checked = false;
+        if (visibilitySelect) {
+            visibilitySelect.selectedIndex = 0;
+            updateVisibilityIcon();
+        }
         if (anonIconBtn) setIconState(anonIconBtn, false, ['bg-primary', 'text-white', 'shadow'], ['bg-transparent']);
         if (nsfwIconBtn) setIconState(nsfwIconBtn, false, ['bg-secondary', 'text-white', 'shadow'], ['bg-transparent']);
     }
@@ -771,6 +785,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     nsfwCheckbox.checked = snapshot.nsfw;
                     if (nsfwIconBtn) setIconState(nsfwIconBtn, snapshot.nsfw, ['bg-secondary', 'text-white', 'shadow'], ['bg-transparent']);
                 }
+                if (visibilitySelect) {
+                    visibilitySelect.value = snapshot.visibility || visibilitySelect.options[0]?.value || 'everyone';
+                    if (visibilitySelect.selectedIndex < 0) visibilitySelect.selectedIndex = 0;
+                    updateVisibilityIcon();
+                }
 
                 selectedFiles = [...snapshot.files];
                 syncFileInput();
@@ -818,6 +837,7 @@ document.addEventListener('DOMContentLoaded', () => {
             message: messageTextarea?.value || '',
             anonymous: Boolean(anonCheckbox?.checked),
             nsfw: Boolean(nsfwCheckbox?.checked),
+            visibility: visibilitySelect?.value || 'everyone',
             files: [...selectedFiles],
         };
 

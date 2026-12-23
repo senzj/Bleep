@@ -81,6 +81,21 @@
             <div id="feed-panel">
                 {{-- Post Form --}}
                 @auth
+                    @php
+                        $composerPreferences = Auth::user()->getPreferences();
+                        $composerIsPrivate = (bool) ($composerPreferences?->private_profile ?? false);
+                        $composerVisibilityOptions = $composerIsPrivate
+                            ? [\App\Enums\BleepVisibility::Followers, \App\Enums\BleepVisibility::OnlyMe]
+                            : \App\Enums\BleepVisibility::cases();
+                        $composerVisibilityDefault = $composerIsPrivate
+                            ? \App\Enums\BleepVisibility::Followers
+                            : \App\Enums\BleepVisibility::Everyone;
+                        $composerVisibility = \App\Enums\BleepVisibility::tryFrom((string) old('visibility', $composerVisibilityDefault->value))
+                            ?? $composerVisibilityDefault;
+                        if (! in_array($composerVisibility, $composerVisibilityOptions, true)) {
+                            $composerVisibility = $composerVisibilityDefault;
+                        }
+                    @endphp
                     <div class="card bg-base-100">
                         <div class="card-body rounded-lg">
 
@@ -133,7 +148,29 @@
 
                                     {{-- Left buttons (keep as first column on desktop, but render inline controls on mobile) --}}
                                     <div class="flex w-full sm:w-auto items-center justify-end sm:space-y-5 gap-3">
-                                        <div class="flex items-center gap-8">
+                                        <div class="flex flex-wrap items-center gap-3 sm:gap-6">
+
+                                            {{-- Visibility: who can see this bleep --}}
+                                            <div class="flex items-center gap-1 min-w-0">
+                                                <span id="post-visibility-icon"
+                                                      data-visibility-icon="{{ $composerVisibility->icon() }}"
+                                                      class="hidden sm:flex p-2 rounded-full bg-base-400 transition-colors duration-150"
+                                                      title="Who can see this bleep" aria-hidden="true">
+                                                    <i data-lucide="{{ $composerVisibility->icon() }}" class="w-5 h-5"></i>
+                                                </span>
+                                                <label for="post-visibility" class="sr-only">Who can see this bleep</label>
+                                                <select id="post-visibility"
+                                                        name="visibility"
+                                                        class="select select-bordered select-sm rounded-full text-xs h-9 min-h-9 px-3 bg-base-200/60 border-base-300"
+                                                        title="Who can see this bleep"
+                                                        aria-label="Who can see this bleep">
+                                                    @foreach ($composerVisibilityOptions as $option)
+                                                        <option value="{{ $option->value }}" @selected($option === $composerVisibility)>
+                                                            {{ $option->label() }}
+                                                        </option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
 
                                             {{-- Anonymous: icon/label + toggle --}}
                                             @if (config('app.anonymity', true))

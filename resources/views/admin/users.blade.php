@@ -165,12 +165,12 @@
                     <span class="md:hidden text-[11px] uppercase font-semibold text-base-content/50 w-20 shrink-0">Actions</span>
                     <button class="btn btn-sm btn-outline w-full md:w-auto edit-user-btn"
                         data-user-id="{{ $u->id }}"
-                        data-username="{{ e($u->username) }}"
-                        data-email="{{ e($u->email) }}"
+                        data-username="{{ $u->username }}"
+                        data-email="{{ $u->email }}"
                         data-role="{{ $u->role }}"
                         data-verified="{{ $u->is_verified ? '1' : '0' }}"
                         data-is-banned="{{ $u->is_banned ? '1' : '0' }}"
-                        data-ban-reason="{{ e($u->ban_reason) }}"
+                        data-ban-reason="{{ $u->ban_reason }}"
                         data-banned-until="{{ optional($u->banned_until)->toIso8601String() }}">
                         <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                         Edit

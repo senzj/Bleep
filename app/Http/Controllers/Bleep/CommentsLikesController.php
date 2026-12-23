@@ -24,6 +24,10 @@ class CommentsLikesController extends Controller
             return response()->json(['error' => 'Unauthorized'], 401);
         }
 
+        $comment->loadMissing('bleep.user.preferences');
+
+        abort_unless($comment->bleep?->isVisibleTo(Auth::user()), 404);
+
         $like = $comment->likes()->firstOrCreate(
             ['user_id' => Auth::id()],
             ['is_anonymous' => $request->boolean('is_anonymous')]
@@ -44,6 +48,10 @@ class CommentsLikesController extends Controller
      */
     public function destroy(Comments $comment)
     {
+        $comment->loadMissing('bleep.user.preferences');
+
+        abort_unless($comment->bleep?->isVisibleTo(Auth::user()), 404);
+
         $comment->likes()
             ->where('user_id', Auth::id())
             ->delete();
