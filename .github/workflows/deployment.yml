@@ -326,50 +326,86 @@ jobs:
           n_deleted=$(wc -l < "$WORK/deleted.txt")
           echo "Local files: $(wc -l < "$WORK/local.manifest") | to upload: $n_changed | to delete: $n_deleted | first sync: $bootstrap"
 
-          build_script() {
+          # Upload in batches. Each batch is its own short FTP session, so progress is visible, a hung
+          # or dropped connection only costs one batch (it is killed after batch_timeout and retried),
+          # and batches that finished are never sent again.
+          batch_size="${BATCH_SIZE:-50}"
+          batch_timeout="${BATCH_TIMEOUT:-900}"
+          retry_pause="${REPAIR_PAUSE:-30}"
+
+          run_session() { # $1 = label; runs $WORK/session.lftp with retries
+            local attempt
+            for attempt in 1 2 3 4; do
+              : > "$LOG"
+              if timeout "$batch_timeout" "${LFTP[@]}" < "$WORK/session.lftp" > "$LOG" 2>&1; then
+                return 0
+              fi
+              echo "$1: attempt $attempt/4 failed"
+              tail -n 5 "$LOG" || true
+
+              if [ "$attempt" -lt 4 ]; then
+                echo "Waiting $((attempt * retry_pause))s so the host can release stuck connections..."
+                sleep $((attempt * retry_pause))
+              fi
+            done
+
+            return 1
+          }
+
+          write_batch() { # $1 = file listing the paths of this batch
             {
               echo "$OPTS"
               echo "set cmd:fail-exit true"
               while IFS= read -r d; do
                 if [ -n "$d" ] && [ "$d" != "." ]; then echo "mkdir -p -f \"$REMOTE_ROOT/$d\""; fi
-              done < "$WORK/dirs.txt"
+              done < <(while IFS= read -r f; do dirname "$f"; done < "$1" | LC_ALL=C sort -u)
               # Delete first, then upload: replacing a file only needs write access to its folder, while
               # overwriting it in place fails ("553 Permission denied") when another user owns the file.
               while IFS= read -r f; do
                 echo "rm -f \"$REMOTE_ROOT/$f\""
                 echo "put \"$STAGE/$f\" -o \"$REMOTE_ROOT/$f\""
-              done < "$WORK/changed.txt"
-              while IFS= read -r f; do echo "rm -f \"$REMOTE_ROOT/$f\""; done < "$WORK/deleted.txt"
+              done < "$1"
               echo "bye"
-            } > "$WORK/app.lftp"
+            } > "$WORK/session.lftp"
           }
 
-          ok=false
-          for attempt in 1 2 3 4; do
-            echo "--- App upload attempt $attempt/4 ---"
-            build_script
-            : > "$LOG"
-            tail -n +1 -F "$LOG" 2>/dev/null &
-            tail_pid=$!
-            if "${LFTP[@]}" < "$WORK/app.lftp" > "$LOG" 2>&1; then
-              sleep 1; kill "$tail_pid" 2>/dev/null || true
-              ok=true
-              break
+          rm -f "$WORK"/batch.*
+          split -l "$batch_size" -d -a 3 "$WORK/changed.txt" "$WORK/batch."
+          shopt -s nullglob
+          batches=("$WORK"/batch.*)
+          shopt -u nullglob
+          total=${#batches[@]}
+          index=0
+          uploaded=0
+          upload_started=$(date +%s)
+
+          for batch in "${batches[@]}"; do
+            index=$((index + 1))
+            count=$(wc -l < "$batch")
+            write_batch "$batch"
+            t0=$(date +%s)
+
+            if ! run_session "Batch $index/$total"; then
+              echo "::error::Batch $index/$total failed after 4 attempts. Files in this batch:"
+              head -n 10 "$batch"
+              exit 1
             fi
-            sleep 1; kill "$tail_pid" 2>/dev/null || true
-            echo "Attempt $attempt failed"
-            tail -n 15 "$LOG" || true
-            if [ "$attempt" -lt 4 ]; then
-              wait_s=$((attempt * 30))
-              echo "Waiting ${wait_s}s so the host can release stuck connections..."
-              sleep "$wait_s"
-            fi
+
+            uploaded=$((uploaded + count))
+            echo "Batch $index/$total: $count files in $(( $(date +%s) - t0 ))s | $uploaded/$n_changed done, $(( $(date +%s) - upload_started ))s elapsed"
           done
 
-          if [ "$ok" != true ]; then
-            echo "::error::App code upload failed after 4 attempts"
-            exit 1
+          if [ -s "$WORK/deleted.txt" ]; then
+            {
+              echo "$OPTS"
+              echo "set cmd:fail-exit true"
+              while IFS= read -r f; do echo "rm -f \"$REMOTE_ROOT/$f\""; done < "$WORK/deleted.txt"
+              echo "bye"
+            } > "$WORK/session.lftp"
+
+            run_session "Deleting removed files" || { echo "::error::Could not delete removed files"; exit 1; }
           fi
+
           echo "App code upload complete: $n_changed uploaded, $n_deleted deleted"
 
           # Repair passes. The host sometimes stores a file as 0 bytes, or drops it, without any error.
@@ -384,7 +420,7 @@ jobs:
               echo "bye"
             } > "$WORK/repair.lftp"
 
-            if "${LFTP[@]}" < "$WORK/repair.lftp" > "$WORK/repair.log" 2>&1; then
+            if timeout "${SESSION_TIMEOUT:-1500}" "${LFTP[@]}" < "$WORK/repair.lftp" > "$WORK/repair.log" 2>&1; then
               resent=$(grep -c '^Transferring file' "$WORK/repair.log" || true)
               echo "Repair pass $round: ${resent:-0} file(s) were missing, empty or the wrong size and were sent again"
 
@@ -418,7 +454,7 @@ jobs:
               echo "bye"
             } > "$WORK/manifest.lftp"
 
-            if "${LFTP[@]}" < "$WORK/manifest.lftp" > "$WORK/manifest.log" 2>&1 \
+            if timeout "${SESSION_TIMEOUT:-1500}" "${LFTP[@]}" < "$WORK/manifest.lftp" > "$WORK/manifest.log" 2>&1 \
                && cmp -s "$WORK/local.manifest" "$WORK/remote/manifest.check"; then
               manifest_ok=true
               break
@@ -555,7 +591,7 @@ jobs:
             : > "$LOG"
             tail -n +1 -F "$LOG" 2>/dev/null &
             tail_pid=$!
-            if "${LFTP[@]}" < "$WORK/deploy.lftp" > "$LOG" 2>&1; then
+            if timeout "${UPLOAD_TIMEOUT:-3000}" "${LFTP[@]}" < "$WORK/deploy.lftp" > "$LOG" 2>&1; then
               sleep 1; kill "$tail_pid" 2>/dev/null || true
               echo "LFTP succeeded on attempt $attempt"
               ok=true
@@ -583,7 +619,7 @@ jobs:
               echo "bye"
             } > "$WORK/build-repair.lftp"
 
-            if "${LFTP[@]}" < "$WORK/build-repair.lftp" > "$WORK/build-repair.log" 2>&1; then
+            if timeout "${SESSION_TIMEOUT:-1500}" "${LFTP[@]}" < "$WORK/build-repair.lftp" > "$WORK/build-repair.log" 2>&1; then
               resent=$(grep -c '^Transferring file' "$WORK/build-repair.log" || true)
               echo "Build repair pass $round: ${resent:-0} file(s) sent again"
 
@@ -604,10 +640,12 @@ jobs:
             exit 1
           fi
 
-          # Repair passes for vendor/ when it was just uploaded (or when asked): the same host problem
-          # (files stored empty or dropped) would otherwise crash the app in random places.
-          if [ "$sync_vendor" = true ] || [ "${REPAIR_VENDOR:-}" = "true" ]; then
-            vendor_clean=false
+          # Size-compare repair of the whole vendor tree: re-sends files that are missing, empty or the
+          # wrong size, repeating until a pass finds nothing. The same host problem (files stored empty
+          # or dropped) would otherwise crash the app in random places.
+          repair_vendor_tree() {
+            local round resent
+
             for round in 1 2 3 4; do
               {
                 echo "$LFTP_OPTS"
@@ -616,13 +654,12 @@ jobs:
                 echo "bye"
               } > "$WORK/vendor-repair.lftp"
 
-              if "${LFTP[@]}" < "$WORK/vendor-repair.lftp" > "$WORK/vendor-repair.log" 2>&1; then
+              if timeout "${SESSION_TIMEOUT:-1500}" "${LFTP[@]}" < "$WORK/vendor-repair.lftp" > "$WORK/vendor-repair.log" 2>&1; then
                 resent=$(grep -c '^Transferring file' "$WORK/vendor-repair.log" || true)
                 echo "Vendor repair pass $round: ${resent:-0} file(s) sent again"
 
                 if [ "${resent:-0}" -eq 0 ]; then
-                  vendor_clean=true
-                  break
+                  return 0
                 fi
               else
                 echo "Vendor repair pass $round could not complete:"
@@ -631,11 +668,14 @@ jobs:
               fi
             done
 
-            if [ "$vendor_clean" != true ]; then
-              echo "::error::Some vendor files still do not arrive intact after 4 repair passes:"
-              grep '^Transferring file' "$WORK/vendor-repair.log" | head -n 30 || true
-              exit 1
-            fi
+            echo "::error::Some vendor files still do not arrive intact after 4 repair passes:"
+            grep '^Transferring file' "$WORK/vendor-repair.log" | head -n 30 || true
+            return 1
+          }
+
+          # Run it when vendor/ was just uploaded, or when asked (repair_vendor).
+          if [ "$sync_vendor" = true ] || [ "${REPAIR_VENDOR:-}" = "true" ]; then
+            repair_vendor_tree || exit 1
           fi
 
           # ---------- Transfer summary ----------
@@ -699,26 +739,65 @@ jobs:
             vendor/composer/autoload_classmap.php
             vendor/composer/installed.json
           )
-          # Download the files and compare contents (more robust than parsing `size` output)
-          mkdir -p "$WORK/remote-vendor"
-          get_cmds=""
-          for f in "${files[@]}"; do
-            mkdir -p "$WORK/remote-vendor/$(dirname "$f")"
-            get_cmds+="get $REMOTE_ROOT/$f -o $WORK/remote-vendor/$f; "
-          done
-          "${LFTP[@]}" -e "$LFTP_OPTS; ${get_cmds}bye" > "$WORK/verify.log" 2>&1 || true
+          mismatched=()
+
+          # Downloads the files and compares contents (more robust than parsing `size` output).
+          # Fills the global list "mismatched".
+          check_critical() {
+            local f remote get_cmds=""
+            mismatched=()
+            rm -rf "$WORK/remote-vendor"
+
+            for f in "${files[@]}"; do
+              mkdir -p "$WORK/remote-vendor/$(dirname "$f")"
+              get_cmds+="get $REMOTE_ROOT/$f -o $WORK/remote-vendor/$f; "
+            done
+
+            timeout "${SESSION_TIMEOUT:-1500}" "${LFTP[@]}" -e "$LFTP_OPTS; ${get_cmds}bye" > "$WORK/verify.log" 2>&1 || true
+
+            for f in "${files[@]}"; do
+              remote="$WORK/remote-vendor/$f"
+
+              if [ ! -s "$remote" ]; then
+                mismatched+=("$f")
+                echo "   $f: missing or 0 bytes on the server"
+              elif ! cmp -s "$f" "$remote"; then
+                mismatched+=("$f")
+                echo "   $f: differs from this build ($(stat -c%s "$remote") bytes on the server, $(stat -c%s "$f") here)"
+              fi
+            done
+          }
+
+          check_critical
+
+          if [ "${#mismatched[@]}" -gt 0 ]; then
+            echo "::warning::${#mismatched[@]} critical vendor file(s) on the server do not match this build. Re-sending them, then checking the rest of vendor/ by size."
+
+            {
+              echo "$LFTP_OPTS"
+              echo "set cmd:fail-exit true"
+              for f in "${mismatched[@]}"; do
+                echo "rm -f \"$REMOTE_ROOT/$f\""
+                echo "put \"$f\" -o \"$REMOTE_ROOT/$f\""
+              done
+              echo "bye"
+            } > "$WORK/critical-fix.lftp"
+
+            if ! timeout "${SESSION_TIMEOUT:-1500}" "${LFTP[@]}" < "$WORK/critical-fix.lftp" > "$WORK/critical-fix.log" 2>&1; then
+              echo "Re-sending the critical files failed:"
+              tail -n 5 "$WORK/critical-fix.log" || true
+            fi
+
+            repair_vendor_tree || echo "::warning::The vendor/ repair did not finish cleanly."
+            check_critical
+          fi
+
+          if [ "${#mismatched[@]}" -gt 0 ]; then
+            echo "::error::These critical vendor files still do not match after repair: ${mismatched[*]}. Run the deploy with force_vendor ticked."
+            exit 1
+          fi
 
           for f in "${files[@]}"; do
-            remote="$WORK/remote-vendor/$f"
-            if [ ! -s "$remote" ]; then
-              echo "::error::CRITICAL: $f is missing or 0 bytes on the server"
-              tail -n 20 "$WORK/verify.log" || true
-              exit 1
-            fi
-            if ! cmp -s "$f" "$remote"; then
-              echo "::error::CONTENT MISMATCH: $f differs from the server copy (try running with force_vendor)"
-              exit 1
-            fi
             echo "[OK]  $f ($(stat -c%s "$f") bytes, content identical)"
           done
           echo "All critical vendor files verified."
