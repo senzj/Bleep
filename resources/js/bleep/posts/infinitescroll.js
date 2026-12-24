@@ -10,7 +10,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Per-tab loading flags so a slow tab cannot block another one.
     const loadingByTab = {};
-    let loadMoreBtn = null;
 
     const getActivePanel = () => {
         if (feedPanel && feedPanel.classList.contains('hidden')) return null;
@@ -146,46 +145,72 @@ document.addEventListener('DOMContentLoaded', function () {
         throw lastError || new Error('Failed to fetch bleeps');
     };
 
+    const getFirstLoadPlaceholder = (panel) => panel.querySelector('[data-tab-loading]');
+
+    const isDeferredTabFirstLoad = (panel) => {
+        return panel.dataset.tabLazy !== undefined && panel.dataset.loaded !== 'true';
+    };
+
+    const hasVisibleFirstLoadPlaceholder = (panel) => {
+        const placeholder = getFirstLoadPlaceholder(panel);
+
+        return Boolean(placeholder) && !placeholder.classList.contains('hidden');
+    };
+
+    const setFirstLoadLoading = (panel, isLoading) => {
+        getFirstLoadPlaceholder(panel)?.classList.toggle('hidden', !isLoading);
+    };
+
     const clearFeedError = (panel) => {
         delete panel.dataset.loadFailed;
         panel.querySelectorAll('[data-load-more-error]').forEach((el) => el.remove());
     };
 
-    const showFeedError = (panel) => {
+    const showFeedError = (panel, isFirstLoad = false) => {
         // Only ever one card, however many times the trigger re-fires.
         clearFeedError(panel);
         panel.dataset.loadFailed = 'true';
 
+        // Replace the loading placeholder instead of showing it above the error.
+        setFirstLoadLoading(panel, false);
+        panel.querySelector('[data-tab-empty]')?.classList.add('hidden');
+
         const errorDiv = document.createElement('div');
         errorDiv.dataset.loadMoreError = '1';
-        errorDiv.className = 'alert alert-error shadow-lg my-4';
+        errorDiv.className = 'alert alert-error shadow-lg my-4 flex-col sm:flex-row sm:items-center gap-3';
+        errorDiv.setAttribute('role', 'alert');
         errorDiv.innerHTML = `
-            <div>
-                <i data-lucide="alert-circle" class="w-6 h-6"></i>
-                <span>Failed to load more bleeps. Please try again.</span>
+            <div class="flex items-start gap-3">
+                <i data-lucide="alert-circle" class="w-6 h-6 shrink-0"></i>
+                <div>
+                    <p class="font-semibold">${isFirstLoad ? 'Failed to load bleeps.' : 'Failed to load more bleeps.'}</p>
+                    <p class="text-sm opacity-90">Check your connection and try again.</p>
+                </div>
             </div>
-            <button type="button" class="btn btn-sm" data-load-more-dismiss>Dismiss</button>
+            <div class="flex items-center gap-2 sm:ml-auto">
+                <button type="button" class="btn btn-sm" data-load-more-retry>
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    Try Again
+                </button>
+                <button type="button" class="btn btn-sm btn-ghost" data-load-more-dismiss>Dismiss</button>
+            </div>
         `;
+        errorDiv.querySelector('[data-load-more-retry]')?.addEventListener('click', () => {
+            const wasFirstLoad = isDeferredTabFirstLoad(panel);
+            clearFeedError(panel);
+
+            if (wasFirstLoad) {
+                setFirstLoadLoading(panel, true);
+            }
+
+            loadMoreBleeps(panel, wasFirstLoad);
+        });
         errorDiv.querySelector('[data-load-more-dismiss]')?.addEventListener('click', () => {
             delete panel.dataset.loadFailed;
             errorDiv.remove();
         });
 
         panel.appendChild(errorDiv);
-
-        if (!loadMoreBtn) {
-            loadMoreBtn = document.createElement('button');
-            loadMoreBtn.id = 'load-more-btn';
-            loadMoreBtn.className = 'btn btn-primary btn-block mt-4';
-            loadMoreBtn.innerHTML = '<i data-lucide="refresh-cw" class="w-5 h-5 mr-2"></i> Try Again';
-            loadMoreBtn.addEventListener('click', () => {
-                clearFeedError(panel);
-                loadMoreBleeps();
-            });
-            trigger.parentElement.insertBefore(loadMoreBtn, trigger);
-        } else {
-            loadMoreBtn.classList.remove('hidden');
-        }
 
         if (window.createLucideIcons) {
             window.createLucideIcons(panel);
@@ -276,14 +301,12 @@ document.addEventListener('DOMContentLoaded', function () {
         // First-page tab loads already show the panel's own hero placeholder.
         // Showing the global "loading more" indicator at the same time made two
         // loaders appear on tab switch.
-        if (!isFirstTabPage && !panel.querySelector('[data-tab-loading]')) {
+        if (!isFirstTabPage && !hasVisibleFirstLoadPlaceholder(panel)) {
             setLoading(true);
         }
 
-        loadMoreBtn?.classList.add('hidden');
-
         const finishFirstLoad = (isEmpty) => {
-            panel.querySelector('[data-tab-loading]')?.remove();
+            getFirstLoadPlaceholder(panel)?.remove();
 
             const empty = panel.querySelector('[data-tab-empty]');
             if (empty) {
@@ -294,9 +317,11 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             const data = await fetchFeedPageWithRetry(panel, tab);
 
-            clearFeedError(panel);
+            if (!data.success) {
+                throw new Error('Feed request was not successful');
+            }
 
-            if (!data.success) return;
+            clearFeedError(panel);
 
             // An empty page still advances the paging state so we don't keep
             // requesting the same out-of-range page.
@@ -363,15 +388,12 @@ document.addEventListener('DOMContentLoaded', function () {
             panel.dataset.loaded = 'true';
 
             syncEndState();
-
-            if (!data.has_more) {
-                loadMoreBtn?.remove();
-                loadMoreBtn = null;
-            }
         } catch (error) {
             console.error('Error loading more bleeps:', error);
 
-            showFeedError(panel);
+            const isFirstLoad = isFirstTabPage || isDeferredTabFirstLoad(panel);
+
+            showFeedError(panel, isFirstLoad);
         } finally {
             loadingByTab[tab] = false;
             setLoading(Object.values(loadingByTab).some(Boolean));
