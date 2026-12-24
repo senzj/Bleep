@@ -14,6 +14,10 @@ on:
         description: Re-upload the GeoIP database even if it is unchanged
         type: boolean
         default: false
+      repair_vendor:
+        description: Check every vendor file on the server by size and re-send damaged or missing ones (slow)
+        type: boolean
+        default: false
       force_app:
         description: Re-upload every app file, ignoring what the server's manifest says is current
         type: boolean
@@ -336,10 +340,6 @@ jobs:
                 echo "put \"$STAGE/$f\" -o \"$REMOTE_ROOT/$f\""
               done < "$WORK/changed.txt"
               while IFS= read -r f; do echo "rm -f \"$REMOTE_ROOT/$f\""; done < "$WORK/deleted.txt"
-              # Second pass: the host sometimes stores a file as 0 bytes or drops it without an error.
-              # Comparing sizes finds those and sends them again (nothing is deleted here).
-              echo "mirror -R --ignore-time --no-perms --verbose \"$STAGE\" \"$REMOTE_ROOT\""
-              echo "put \"$WORK/local.manifest\" -o \"$REMOTE_ROOT/.app-deploy-manifest\""
               echo "bye"
             } > "$WORK/app.lftp"
           }
@@ -372,12 +372,75 @@ jobs:
           fi
           echo "App code upload complete: $n_changed uploaded, $n_deleted deleted"
 
+          # Repair passes. The host sometimes stores a file as 0 bytes, or drops it, without any error.
+          # Comparing sizes finds those and sends them again. Repeat until a pass has nothing to send.
+          pause="${REPAIR_PAUSE:-20}"
+          clean=false
+          for round in 1 2 3 4; do
+            {
+              echo "$OPTS"
+              echo "set cmd:fail-exit true"
+              echo "mirror -R --ignore-time --no-perms --verbose \"$STAGE\" \"$REMOTE_ROOT\""
+              echo "bye"
+            } > "$WORK/repair.lftp"
+
+            if "${LFTP[@]}" < "$WORK/repair.lftp" > "$WORK/repair.log" 2>&1; then
+              resent=$(grep -c '^Transferring file' "$WORK/repair.log" || true)
+              echo "Repair pass $round: ${resent:-0} file(s) were missing, empty or the wrong size and were sent again"
+
+              if [ "${resent:-0}" -eq 0 ]; then
+                clean=true
+                break
+              fi
+            else
+              echo "Repair pass $round could not complete:"
+              tail -n 10 "$WORK/repair.log" || true
+              sleep "$pause"
+            fi
+          done
+
+          if [ "$clean" != true ]; then
+            echo "::error::Some app files still do not arrive intact after 4 repair passes. Last files re-sent:"
+            grep '^Transferring file' "$WORK/repair.log" | head -n 30 || true
+            exit 1
+          fi
+
+          # The manifest decides what the next deploy skips, so only trust it after reading it back.
+          manifest_ok=false
+          for try in 1 2 3; do
+            rm -f "$WORK/remote/manifest.check"
+            {
+              echo "$OPTS"
+              echo "set cmd:fail-exit true"
+              echo "rm -f \"$REMOTE_ROOT/.app-deploy-manifest\""
+              echo "put \"$WORK/local.manifest\" -o \"$REMOTE_ROOT/.app-deploy-manifest\""
+              echo "get \"$REMOTE_ROOT/.app-deploy-manifest\" -o \"$WORK/remote/manifest.check\""
+              echo "bye"
+            } > "$WORK/manifest.lftp"
+
+            if "${LFTP[@]}" < "$WORK/manifest.lftp" > "$WORK/manifest.log" 2>&1 \
+               && cmp -s "$WORK/local.manifest" "$WORK/remote/manifest.check"; then
+              manifest_ok=true
+              break
+            fi
+
+            echo "Manifest did not verify after upload (attempt $try/3)"
+            sleep "$pause"
+          done
+
+          if [ "$manifest_ok" != true ]; then
+            echo "::error::The host keeps storing .app-deploy-manifest empty or damaged."
+            exit 1
+          fi
+          echo "Manifest verified on the server ($(wc -l < "$WORK/local.manifest") files recorded)"
+
       - name: Upload vendor, frontend build, and GeoIP, then verify
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           SETUP_KEY: ${{ secrets.SETUP_KEY }}
           FORCE_VENDOR: ${{ inputs.force_vendor }}
+          REPAIR_VENDOR: ${{ inputs.repair_vendor }}
           FORCE_GEOIP: ${{ inputs.force_geoip }}
           GEOIP_SYNC: ${{ steps.geoip.outputs.sync }}
           GEOIP_MONTH: ${{ steps.geoip.outputs.month }}
@@ -508,6 +571,71 @@ jobs:
             echo "::error::LFTP failed after 3 attempts"
             tail -n 100 "$LOG" || true
             exit 1
+          fi
+
+          # Repair passes for the build folder, for the same reason as the app code above
+          build_clean=false
+          for round in 1 2 3 4; do
+            {
+              echo "$LFTP_OPTS"
+              echo "set cmd:fail-exit true"
+              echo "mirror -R --ignore-time --no-perms --verbose --exclude-glob manifest.json public/build $REMOTE_ROOT/public/build"
+              echo "bye"
+            } > "$WORK/build-repair.lftp"
+
+            if "${LFTP[@]}" < "$WORK/build-repair.lftp" > "$WORK/build-repair.log" 2>&1; then
+              resent=$(grep -c '^Transferring file' "$WORK/build-repair.log" || true)
+              echo "Build repair pass $round: ${resent:-0} file(s) sent again"
+
+              if [ "${resent:-0}" -eq 0 ]; then
+                build_clean=true
+                break
+              fi
+            else
+              echo "Build repair pass $round could not complete:"
+              tail -n 10 "$WORK/build-repair.log" || true
+              sleep "${REPAIR_PAUSE:-20}"
+            fi
+          done
+
+          if [ "$build_clean" != true ]; then
+            echo "::error::Some build files still do not arrive intact after 4 repair passes:"
+            grep '^Transferring file' "$WORK/build-repair.log" | head -n 30 || true
+            exit 1
+          fi
+
+          # Repair passes for vendor/ when it was just uploaded (or when asked): the same host problem
+          # (files stored empty or dropped) would otherwise crash the app in random places.
+          if [ "$sync_vendor" = true ] || [ "${REPAIR_VENDOR:-}" = "true" ]; then
+            vendor_clean=false
+            for round in 1 2 3 4; do
+              {
+                echo "$LFTP_OPTS"
+                echo "set cmd:fail-exit true"
+                echo "mirror -R --ignore-time --no-perms --parallel=2 --verbose vendor $REMOTE_ROOT/vendor"
+                echo "bye"
+              } > "$WORK/vendor-repair.lftp"
+
+              if "${LFTP[@]}" < "$WORK/vendor-repair.lftp" > "$WORK/vendor-repair.log" 2>&1; then
+                resent=$(grep -c '^Transferring file' "$WORK/vendor-repair.log" || true)
+                echo "Vendor repair pass $round: ${resent:-0} file(s) sent again"
+
+                if [ "${resent:-0}" -eq 0 ]; then
+                  vendor_clean=true
+                  break
+                fi
+              else
+                echo "Vendor repair pass $round could not complete:"
+                tail -n 10 "$WORK/vendor-repair.log" || true
+                sleep "${REPAIR_PAUSE:-20}"
+              fi
+            done
+
+            if [ "$vendor_clean" != true ]; then
+              echo "::error::Some vendor files still do not arrive intact after 4 repair passes:"
+              grep '^Transferring file' "$WORK/vendor-repair.log" | head -n 30 || true
+              exit 1
+            fi
           fi
 
           # ---------- Transfer summary ----------
