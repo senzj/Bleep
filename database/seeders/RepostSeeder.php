@@ -33,7 +33,7 @@ class RepostSeeder extends Seeder
 
             $candidates
                 ->shuffle()
-                ->take(random_int(0, min(3, $candidates->count())))
+                ->take(random_int(1, min(3, $candidates->count())))
                 ->each(function ($userId) use ($bleep, &$created): void {
                     $repost = Repost::firstOrCreate([
                         'bleep_id' => $bleep->id,
