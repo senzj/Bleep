@@ -329,7 +329,12 @@ jobs:
               while IFS= read -r d; do
                 if [ -n "$d" ] && [ "$d" != "." ]; then echo "mkdir -p -f \"$REMOTE_ROOT/$d\""; fi
               done < "$WORK/dirs.txt"
-              while IFS= read -r f; do echo "put \"$STAGE/$f\" -o \"$REMOTE_ROOT/$f\""; done < "$WORK/changed.txt"
+              # Delete first, then upload: replacing a file only needs write access to its folder, while
+              # overwriting it in place fails ("553 Permission denied") when another user owns the file.
+              while IFS= read -r f; do
+                echo "rm -f \"$REMOTE_ROOT/$f\""
+                echo "put \"$STAGE/$f\" -o \"$REMOTE_ROOT/$f\""
+              done < "$WORK/changed.txt"
               while IFS= read -r f; do echo "rm -f \"$REMOTE_ROOT/$f\""; done < "$WORK/deleted.txt"
               # Second pass: the host sometimes stores a file as 0 bytes or drops it without an error.
               # Comparing sizes finds those and sends them again (nothing is deleted here).
